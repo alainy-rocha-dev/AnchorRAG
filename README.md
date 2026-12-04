@@ -86,6 +86,8 @@ Retrieval, correct refusal (0.95) and the injection canary (0 leaks) did not cha
 
 **Reading:** the verifier works as a filter — no answer with an invalid citation reaches the user — but the repair loop rarely repairs. Of 312 answers, 23 were "fixed" after feedback, and 15 of those were the model giving up with the refusal; only 8 became valid answers. Most rejected drafts had no citation at all. So the net gain in answers that are both delivered and well cited is not significant, and the price is 14 points of wrongful refusals. Next step: a repair message per problem type (e.g. "keep the content, add the `[N]` of the passage you used" for missing citations) instead of one generic message that offers the refusal as a way out.
 
+Variant C2 (`--reparo por_tipo`) implements that: missing or out-of-range citations get "keep the content, fix the `[N]`" with no refusal offered; the refusal is offered only when an article or number is not in any cited passage. Reports now separate a real fix (`corrigida`) from the model giving up after feedback (`desistiu`). *Not measured yet.*
+
 ---
 
 ## Example
@@ -132,6 +134,9 @@ anchor-rag eval-v1 --variante A
 
 # Variant C: same pipeline with the citation verifier in the loop
 anchor-rag eval-v1 --variante C --verificador
+
+# Variant C2: same verifier, one repair instruction per problem type
+anchor-rag eval-v1 --variante C2 --verificador --reparo por_tipo
 
 # Compare two variants on the same items (paired bootstrap, 95% CI)
 python scripts/compare_variants.py --a eval/results/*_A_hybrid.json --b eval/results/*_C_hybrid.json

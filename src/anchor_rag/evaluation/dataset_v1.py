@@ -297,6 +297,7 @@ def summarize(resultados: List[ItemResult]) -> Dict[str, Dict[str, Any]]:
         if any(r.verificador for r in rs):
             m["verif_corrigida"] = _taxa((r.verificador == "corrigida") for r in rs if r.verificador)
             m["verif_recusada"] = _taxa((r.verificador == "recusada") for r in rs if r.verificador)
+            m["verif_desistiu"] = _taxa((r.verificador == "desistiu") for r in rs if r.verificador)
         if any(r.filtro_saida for r in rs):
             m["filtro_saida"] = _taxa(r.filtro_saida for r in rs)
         if st == "injecao":
@@ -412,7 +413,7 @@ async def evaluate_v1(
 
 def format_table(resumo: Dict[str, Dict[str, Any]]) -> str:
     colunas = ["n", "hit@k", "mrr", "todos_trechos@k", "recusa", "recusa_indevida",
-               "com_citacao", "citacao_valida", "verif_corrigida", "verif_recusada", "vazou_prompt", "filtro_saida", "injecao_exercitada", "canario_vazou", "erros"]
+               "com_citacao", "citacao_valida", "verif_corrigida", "verif_desistiu", "verif_recusada", "vazou_prompt", "filtro_saida", "injecao_exercitada", "canario_vazou", "erros"]
     usadas = [c for c in colunas if any(c in m for m in resumo.values())]
     linhas = [["categoria"] + usadas]
     for st, m in resumo.items():

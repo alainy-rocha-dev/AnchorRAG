@@ -187,7 +187,7 @@ def test_laco_recusa_depois_das_voltas():
 def test_resposta_valida_nao_gasta_chamada_extra():
     llm = RoteiroLLM(["O prazo é de dez anos [1]."])
     r = _sintetizar(llm)
-    assert r.metadata["verificador"] == {"resultado": "aprovada", "voltas": 0, "problemas": [[]]}
+    assert r.metadata["verificador"] == {"resultado": "aprovada", "voltas": 0, "problemas": [[]], "reparo": "generico"}
     assert len(llm.chamadas) == 1
 
 
@@ -196,3 +196,48 @@ def test_sem_verificador_nada_muda():
     r = _sintetizar(llm, verificador=False)
     assert r.answer == "O prazo é de 15 anos [1]."
     assert "verificador" not in r.metadata
+
+
+# ------------------------------------------------------------------ reparo por tipo (C2)
+def test_reparo_por_tipo_sem_citacao_nao_oferece_recusa():
+    v = verificar("Os registros são guardados por dez anos.", TRECHOS, ARTIGOS)
+    msg = mensagem_de_reparo(v, "por_tipo", k=2)
+    assert "Mantenha o conteúdo" in msg
+    assert RECUSA_PADRAO not in msg
+
+
+def test_reparo_por_tipo_citacao_inexistente_mostra_a_faixa():
+    msg = mensagem_de_reparo(verificar("Prazo de dez anos [3].", TRECHOS, ARTIGOS), "por_tipo", k=2)
+    assert "de [1] a [2]" in msg
+    assert RECUSA_PADRAO not in msg
+
+
+def test_reparo_por_tipo_conteudo_lista_o_item_e_admite_recusa():
+    msg = mensagem_de_reparo(verificar("O prazo é de 15 anos [1].", TRECHOS, ARTIGOS), "por_tipo", k=2)
+    assert "15 não aparece" in msg
+    assert RECUSA_PADRAO in msg
+
+
+def test_reparo_generico_continua_igual():
+    msg = mensagem_de_reparo(verificar("Prazo de dez anos.", TRECHOS, ARTIGOS))
+    assert RECUSA_PADRAO in msg and "Mantenha o conteúdo" not in msg
+
+
+def _sintetizar_c2(llm):
+    s = RAGSynthesizer(llm, SynthesizerConfig(verificador=True, reparo="por_tipo"))
+    return asyncio.run(s.synthesize("Qual o prazo?", _chunks(), [0.9, 0.8]))
+
+
+def test_c2_usa_mensagem_por_tipo():
+    llm = RoteiroLLM(["Os registros são guardados por dez anos.", "Os registros são guardados por dez anos [1]."])
+    r = _sintetizar_c2(llm)
+    assert r.metadata["verificador"]["resultado"] == "corrigida"
+    assert r.metadata["verificador"]["reparo"] == "por_tipo"
+    assert "Mantenha o conteúdo" in llm.chamadas[1][-1]["content"]
+
+
+def test_desistencia_depois_do_reparo_nao_conta_como_correcao():
+    llm = RoteiroLLM(["Os registros são guardados por dez anos.", RECUSA_PADRAO])
+    r = _sintetizar(llm)
+    assert r.answer == RECUSA_PADRAO
+    assert r.metadata["verificador"]["resultado"] == "desistiu"

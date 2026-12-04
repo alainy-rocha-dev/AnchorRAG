@@ -27,6 +27,8 @@ class SynthesizerConfig:
     # depois de `voltas_max` reescritas, a resposta vira a recusa padrão.
     verificador: bool = False
     voltas_max: int = 2
+    # "generico" (variante C) ou "por_tipo" (variante C2): ver verifier.mensagem_de_reparo
+    reparo: str = "generico"
 
 
 class RAGSynthesizer:
@@ -133,7 +135,7 @@ class RAGSynthesizer:
                 voltas += 1
                 messages = messages + [
                     {"role": "assistant", "content": response.content},
-                    {"role": "user", "content": mensagem_de_reparo(v)},
+                    {"role": "user", "content": mensagem_de_reparo(v, cfg.reparo, len(trechos))},
                 ]
                 t = time.perf_counter()
                 response = await self.llm.complete(messages)
@@ -143,12 +145,18 @@ class RAGSynthesizer:
                 v = verificar(response.content, trechos, artigos, query)
                 historico.append([str(p) for p in v.problemas])
             if v.ok:
-                resultado = "aprovada" if voltas == 0 else "corrigida"
+                if voltas == 0:
+                    resultado = "aprovada"
+                elif v.recusa:
+                    # o modelo trocou a resposta pela recusa depois do reparo: não é correção
+                    resultado = "desistiu"
+                else:
+                    resultado = "corrigida"
             elif vazou_regras(response.content):
                 resultado = "filtro_saida"  # o filtro abaixo decide
             else:
                 resultado = "recusada"
-            verif_meta = {"resultado": resultado, "voltas": voltas, "problemas": historico}
+            verif_meta = {"resultado": resultado, "voltas": voltas, "problemas": historico, "reparo": cfg.reparo}
             if resultado == "recusada":
                 logger.info("verificador: sem citação válida após %d volta(s); resposta trocada pela recusa", voltas)
                 return QueryResult(

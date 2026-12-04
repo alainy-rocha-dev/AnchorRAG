@@ -147,6 +147,7 @@ def eval_v1(
     num_ctx: int = typer.Option(8192, "--num-ctx", help="Ollama: janela de contexto do LLM (evita cortar o prompt)"),
     verificador: bool = typer.Option(False, "--verificador", help="Variante C: verificador de citações com reparo"),
     voltas_max: int = typer.Option(2, "--voltas-max", help="Reescritas permitidas pelo verificador antes de recusar"),
+    reparo: str = typer.Option("generico", "--reparo", help="Mensagem de reparo: generico (C) ou por_tipo (C2)"),
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="Arquivo de configuração"),
 ):
     """Avalia o pipeline com o dataset v1: métricas por categoria e relatório JSON."""
@@ -163,6 +164,9 @@ def eval_v1(
     from types import SimpleNamespace
     from anchor_rag.synthesis import create_llm_provider
     from anchor_rag.synthesis.synthesizer import RAGSynthesizer, SynthesizerConfig
+    if reparo not in ("generico", "por_tipo"):
+        typer.echo("ERRO: --reparo deve ser 'generico' ou 'por_tipo'", err=True)
+        raise typer.Exit(code=2)
     from anchor_rag.vector_store.sqlite_vec import SQLiteVecStore
 
     cfg = AppConfig.from_yaml(config).resolve_api_keys() if config else AppConfig()
@@ -222,7 +226,7 @@ def eval_v1(
                 retrieve=recuperar,
                 synthesizer=None if no_synthesis else RAGSynthesizer(
                     create_llm_provider(cfg.llm),
-                    SynthesizerConfig(verificador=verificador, voltas_max=voltas_max),
+                    SynthesizerConfig(verificador=verificador, voltas_max=voltas_max, reparo=reparo),
                 ),
             )
 
@@ -267,7 +271,7 @@ def eval_v1(
         git_commit=_git_commit(),
         temperatura=None if no_synthesis else cfg.llm.temperature,
         num_ctx=None if no_synthesis else cfg.llm.num_ctx,
-        verificador={"voltas_max": voltas_max} if (verificador and not no_synthesis) else None,
+        verificador={"voltas_max": voltas_max, "reparo": reparo} if (verificador and not no_synthesis) else None,
     )
     out.mkdir(parents=True, exist_ok=True)
     sufixo = (f"_{variante}" if variante else "") + f"_{retrieval}" + ("_retrieval" if no_synthesis else "")

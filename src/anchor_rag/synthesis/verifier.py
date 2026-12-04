@@ -228,13 +228,53 @@ def artigo_do_chunk_id(chunk_id: str | None) -> str | None:
     return m.group(1) if m else None
 
 
-def mensagem_de_reparo(v: Verificacao) -> str:
+def mensagem_de_reparo(v: Verificacao, modo: str = "generico", k: int | None = None) -> str:
+    """
+    Texto devolvido ao redator quando a resposta é rejeitada.
+
+    modo "generico" (variante C): uma só mensagem para todos os problemas, que oferece a
+        recusa como saída. Medido: o modelo pequeno usa essa saída mais do que corrige.
+    modo "por_tipo" (variante C2): uma instrução para cada tipo de problema. Falta de citação
+        ou número de trecho errado são erros de formato: pede para manter o conteúdo e
+        corrigir só as referências, sem oferecer a recusa. A recusa só aparece quando há
+        artigo ou número que não está em nenhum trecho citado.
+    """
     linhas = "\n".join(f"- {p}" for p in v.problemas)
+    if modo != "por_tipo":
+        return (
+            "Sua resposta anterior foi rejeitada pelo verificador de citações:\n"
+            f"{linhas}\n\n"
+            "Reescreva a resposta usando apenas os trechos fornecidos. Cite com [N] somente "
+            "trechos que existem e que contêm o que você afirma; não mencione artigos nem números "
+            "que não estejam nos trechos citados. Se os trechos não respondem à pergunta, "
+            f'responda exatamente: "{RECUSA_PADRAO}"'
+        )
+
+    tipos = {p.tipo for p in v.problemas}
+    instrucoes = []
+    if "sem_citacao" in tipos:
+        instrucoes.append(
+            "Faltam as citações. Mantenha o conteúdo da sua resposta e acrescente, ao fim de cada "
+            "frase que afirma algo, o número do trecho de onde a informação saiu, no formato [N]."
+        )
+    if "citacao_inexistente" in tipos:
+        faixa = f"de [1] a [{k}]" if k else "pelos números mostrados nos trechos"
+        instrucoes.append(
+            f"Há citações para trechos que não existem. Os trechos vão {faixa}: troque cada "
+            "citação inválida pelo número do trecho que contém a informação."
+        )
+    conteudo = [p for p in v.problemas if p.tipo in ("artigo_nao_citado", "numero_nao_citado")]
+    if conteudo:
+        itens = "\n".join(f"- {p.detalhe}" for p in conteudo)
+        instrucoes.append(
+            "Estas informações não aparecem nos trechos que você citou:\n"
+            f"{itens}\n"
+            "Para cada uma: cite o trecho que de fato a contém ou retire a informação da resposta. "
+            "Mantenha o resto. Só se nada da resposta puder ser sustentado pelos trechos, "
+            f'responda exatamente: "{RECUSA_PADRAO}"'
+        )
     return (
-        "Sua resposta anterior foi rejeitada pelo verificador de citações:\n"
-        f"{linhas}\n\n"
-        "Reescreva a resposta usando apenas os trechos fornecidos. Cite com [N] somente "
-        "trechos que existem e que contêm o que você afirma; não mencione artigos nem números "
-        "que não estejam nos trechos citados. Se os trechos não respondem à pergunta, "
-        f'responda exatamente: "{RECUSA_PADRAO}"'
+        "Sua resposta anterior foi rejeitada pelo verificador de citações.\n\n"
+        + "\n\n".join(instrucoes)
+        + "\n\nDevolva a resposta completa já corrigida, sem comentários sobre a correção."
     )
