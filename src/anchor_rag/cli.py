@@ -655,6 +655,8 @@ def judge_claims_compare(
     judge_provider: str = typer.Option("ollama", "--judge-provider"),
     judge_model: str = typer.Option(..., "--judge-model", help="Ex.: gemma2:9b ou gpt-4o-mini"),
     num_ctx: int = typer.Option(8192, "--num-ctx", help="Ollama: janela de contexto"),
+    max_tokens: int = typer.Option(500, "--max-tokens",
+                                   help="Limite por veredito; use ~4000 para modelos de raciocínio (gpt-oss)"),
     config: Optional[Path] = typer.Option(None, "--config", "-c"),
 ):
     """Julga de novo, com outro modelo, as MESMAS afirmações que você rotulou e compara com seus rótulos.
@@ -702,7 +704,7 @@ def judge_claims_compare(
             for k, r in enumerate(rotulos, 1):
                 item = item_por_id[r["id"]]
                 textos = [texto_por_chunk.get(c, "") for c in item.get("recuperados") or [] if c]
-                v = await verificar_afirmacao(llm, r["afirmacao"], textos)
+                v = await verificar_afirmacao(llm, r["afirmacao"], textos, max_tokens=max_tokens)
                 saida.append({**r, "juiz_novo": v["veredito"], "detalhe": v})
                 typer.echo(f"  [{k}/{len(rotulos)}] {r['id']}  {v['veredito']}")
             return saida
@@ -737,7 +739,7 @@ def judge_claims_compare(
     nome_arq = judge_model.replace(":", "-").replace("/", "-")
     destino = relatorio_juiz.with_name(relatorio_juiz.stem + f"_afirmacoes_{nome_arq}.json")
     destino.write_text(json.dumps({
-        "modelo": modelo, "num_ctx": cfg.llm.num_ctx, "git_commit": _git_commit(),
+        "modelo": modelo, "num_ctx": cfg.llm.num_ctx, "max_tokens": max_tokens, "git_commit": _git_commit(),
         "data": datetime.now().isoformat(timespec="seconds"),
         "concordancia": {"anterior": antigo, "novo": novo}, "afirmacoes": saida,
     }, ensure_ascii=False, indent=2), encoding="utf-8")

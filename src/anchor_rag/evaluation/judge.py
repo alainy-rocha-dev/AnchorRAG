@@ -192,11 +192,12 @@ async def julgar(llm, dimensao: str, pergunta: str, resposta: str, ouro: Optiona
     return {"veredito": "invalido", "bruto": bruto[:300]}
 
 
-async def _pedir_json(llm, prompt: str, analisar, tentativas: int = 2):
+async def _pedir_json(llm, prompt: str, analisar, tentativas: int = 2, max_tokens: int = 500):
     msgs = [{"role": "system", "content": _SISTEMA}, {"role": "user", "content": prompt}]
     bruto = ""
     for _ in range(tentativas):
-        res = await llm.complete(msgs, temperature=0.0, max_tokens=500)
+        # modelos de raciocínio (ex.: gpt-oss) gastam parte desse limite pensando
+        res = await llm.complete(msgs, temperature=0.0, max_tokens=max_tokens)
         bruto = res.content
         v = analisar(bruto)
         if v is not None:
@@ -264,11 +265,11 @@ def _conferir_apoio(v: dict, textos: List[str]) -> dict:
     return {**v, "veredito": "nao_apoiada", "rebaixada": "citação não encontrada nos trechos"}
 
 
-async def verificar_afirmacao(llm, afirmacao: str, textos: List[str]) -> dict:
+async def verificar_afirmacao(llm, afirmacao: str, textos: List[str], max_tokens: int = 500) -> dict:
     """Julga UMA afirmação contra os trechos (veredito do modelo + citação conferida)."""
     v, bruto = await _pedir_json(
         llm, P_AFIRMACAO.format(trechos=_trechos(textos), afirmacao=afirmacao, n_trechos=len(textos)),
-        lambda t: parse_veredito(t, "afirmacao"))
+        lambda t: parse_veredito(t, "afirmacao"), max_tokens=max_tokens)
     if v is None:
         return {"afirmacao": afirmacao, "veredito": "invalido", "bruto": bruto[:300]}
     v = _conferir_apoio(v, textos)
