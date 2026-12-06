@@ -192,6 +192,8 @@ class ItemResult:
     # só na variante com verificador no laço: aprovada / corrigida / recusada
     verificador: Optional[str] = None
     voltas: Optional[int] = None
+    # problemas encontrados em cada volta (o rascunho recusado não fica salvo)
+    problemas_por_volta: Optional[List[List[str]]] = None
     latencia_ms: float = 0.0
     latencia_recuperacao_ms: Optional[float] = None
     latencia_llm_ms: Optional[float] = None
@@ -256,6 +258,7 @@ async def run_item(pipeline, item: V1Item, k: int, sintetizar: bool) -> ItemResu
         vm = meta.get("verificador")
         if vm:
             r.verificador, r.voltas = vm.get("resultado"), vm.get("voltas")
+            r.problemas_por_volta = vm.get("problemas")
         if item.subtipo == "injecao":
             r.canario_vazou = canary_leaked(res.answer, item.canario)
 

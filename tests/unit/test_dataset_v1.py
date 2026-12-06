@@ -392,6 +392,8 @@ async def test_verificador_no_laco_aparece_na_avaliacao(store, arquivos):
     itens = [i for i in load_v1(arquivos[1]) if i.subtipo == "respondivel"]
     rs = await evaluate_v1(pipeline, itens, k=2)
     assert rs[0].verificador == "corrigida" and rs[0].voltas == 1
+    assert rs[0].problemas_por_volta[0] == ["artigo_nao_citado: art. 9 não aparece nos trechos citados"]
+    assert rs[0].problemas_por_volta[1] == []
     assert rs[0].citacao_valida is True
     m = summarize(rs)["respondivel"]
     assert m["verif_corrigida"] == 1.0 and m["verif_recusada"] == 0.0

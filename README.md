@@ -86,7 +86,17 @@ Retrieval, correct refusal (0.95) and the injection canary (0 leaks) did not cha
 
 **Reading:** the verifier works as a filter — no answer with an invalid citation reaches the user — but the repair loop rarely repairs. Of 312 answers, 23 were "fixed" after feedback, and 15 of those were the model giving up with the refusal; only 8 became valid answers. Most rejected drafts had no citation at all. So the net gain in answers that are both delivered and well cited is not significant, and the price is 14 points of wrongful refusals. Next step: a repair message per problem type (e.g. "keep the content, add the `[N]` of the passage you used" for missing citations) instead of one generic message that offers the refusal as a way out.
 
-Variant C2 (`--reparo por_tipo`) implements that: missing or out-of-range citations get "keep the content, fix the `[N]`" with no refusal offered; the refusal is offered only when an article or number is not in any cited passage. Reports now separate a real fix (`corrigida`) from the model giving up after feedback (`desistiu`). *Not measured yet.*
+Variant C2 (`--reparo por_tipo`) implements that: missing or out-of-range citations get "keep the content, fix the `[N]`" with no refusal offered; the refusal is offered only when an article or number is not in any cited passage. Reports now separate a real fix (`corrigida`) from the model giving up after feedback (`desistiu`).
+
+**Result (3 runs, same items, paired bootstrap 95% CI):**
+
+| Metric (should-answer items, n = 104) | A | C | C2 | C2 − A | C2 − C |
+|---|---|---|---|---|---|
+| Wrongful refusal | 0.01 | 0.15 | 0.13 | +0.12 [+0.07, +0.17] | −0.02 [−0.07, +0.02] |
+| **Delivered and well cited** | 0.83 | 0.85 | **0.87** | **+0.05 [+0.01, +0.08]** | +0.02 [−0.02, +0.07] |
+| Latency per answer (s) | 5.7 | 6.4 | 6.5 | +0.9 [+0.2, +1.5] | +0.2 [−0.2, +0.6] |
+
+Giving up after feedback dropped from 15 cases (C) to 1 of 312 answers: the per-type message stopped pushing the model toward the refusal. C2 is the first variant whose gain in delivered-and-well-cited answers over the baseline is significant, though small (+0.05). Wrongful refusals are still 12 points above A: 36 answers were rejected after both rewrites, and the same items in A mostly had **no citation at all** — `qwen2.5:7b` often fails to add `[N]` markers even when told exactly which ones are missing. Correct refusal on out-of-corpus questions moved from 0.95 to 0.91 (CI −0.10 to 0.00), within run-to-run noise for an unchanged path. From C2 on, each report keeps the problems found in every round (`problemas_por_volta`), since the rejected draft itself is not saved.
 
 ---
 
