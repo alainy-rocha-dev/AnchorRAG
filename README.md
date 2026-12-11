@@ -82,15 +82,16 @@ flowchart LR
 
 ### An LLM judge, validated before trusting it
 
-Faithfulness was judged claim by claim by local LLM judges and compared with human labels (29 claims, labeled without seeing the verdict):
+Faithfulness was judged claim by claim by LLM judges and compared with human labels (29 claims, labeled without seeing the verdict). The judges come from model families different from the generator (qwen2.5):
 
-| Judge | Agreement | Cohen's κ |
+| Judge | Agreement | Cohen's κ (95% CI) |
 |---|---|---|
-| llama3.1:8b | 0.59 | 0.16 |
-| gemma2:9b | 0.72 | 0.29 |
+| llama3.1:8b (local) | 0.59 | 0.16 (−0.18 to 0.51) |
+| gemma2:9b (local) | 0.72 | 0.29 (−0.07 to 0.63) |
+| gpt-oss-120b (Groq API) | 0.72 | 0.36 (−0.03 to 0.70) |
 | "always supported" baseline | 0.66 | 0 |
 
-Neither judge was reliable enough (gemma2 barely beats a judge that approves everything), so **judge scores are not used** to compare variants. Comparisons rely only on signals that don't depend on a model: retrieval, refusal, citation checks, canary and output filter.
+No judge was reliable enough: even the best one, gpt-oss-120b, caught only 5 of the 10 unsupported claims, and with 29 labels every interval still includes zero. So **judge scores are not used** to compare variants. Comparisons rely only on signals that don't depend on a model: retrieval, refusal, citation checks, canary and output filter.
 
 Full experiment log, including the bugs that evaluation uncovered (a vector search that always returned nothing, a context window silently truncating prompts, a temperature of 0 being ignored), in [`DECISIONS.md`](DECISIONS.md) (Portuguese).
 

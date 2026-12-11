@@ -29,9 +29,11 @@ class OpenAILLMProvider(LLMProvider):
         except Exception:
             self._encoding = tiktoken.get_encoding("cl100k_base")
 
+    # Limites de taxa (ex.: plano gratuito da Groq, 8000 tokens/min) pedem esperas de alguns
+    # segundos: mais tentativas e espera maior que o padrão evitam abortar uma rodada longa.
     @retry(
-        wait=wait_exponential_jitter(initial=1, max=10),
-        stop=stop_after_attempt(3),
+        wait=wait_exponential_jitter(initial=2, max=30),
+        stop=stop_after_attempt(6),
     )
     async def complete(
         self,
