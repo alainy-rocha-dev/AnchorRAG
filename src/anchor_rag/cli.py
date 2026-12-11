@@ -145,6 +145,9 @@ def eval_v1(
     out: Path = typer.Option(Path("eval/results"), "--out", help="Pasta do relatório JSON"),
     variante: Optional[str] = typer.Option(None, "--variante", help="Rótulo da variante na ablação (ex.: A)"),
     num_ctx: int = typer.Option(8192, "--num-ctx", help="Ollama: janela de contexto do LLM (evita cortar o prompt)"),
+    verificador: bool = typer.Option(False, "--verificador", help="Variante C: verificador de citações com reparo"),
+    voltas_max: int = typer.Option(2, "--voltas-max", help="Reescritas permitidas pelo verificador antes de recusar"),
+    reparo: str = typer.Option("generico", "--reparo", help="Mensagem de reparo: generico (C) ou por_tipo (C2)"),
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="Arquivo de configuração"),
 ):
     """Avalia o pipeline com o dataset v1: métricas por categoria e relatório JSON."""
@@ -160,7 +163,10 @@ def eval_v1(
     from anchor_rag.retrieval.hybrid import HybridRetriever
     from types import SimpleNamespace
     from anchor_rag.synthesis import create_llm_provider
-    from anchor_rag.synthesis.synthesizer import RAGSynthesizer
+    from anchor_rag.synthesis.synthesizer import RAGSynthesizer, SynthesizerConfig
+    if reparo not in ("generico", "por_tipo"):
+        typer.echo("ERRO: --reparo deve ser 'generico' ou 'por_tipo'", err=True)
+        raise typer.Exit(code=2)
     from anchor_rag.vector_store.sqlite_vec import SQLiteVecStore
 
     cfg = AppConfig.from_yaml(config).resolve_api_keys() if config else AppConfig()
@@ -218,7 +224,10 @@ def eval_v1(
                 embedder=embedder,
                 vector_store=store,
                 retrieve=recuperar,
-                synthesizer=None if no_synthesis else RAGSynthesizer(create_llm_provider(cfg.llm)),
+                synthesizer=None if no_synthesis else RAGSynthesizer(
+                    create_llm_provider(cfg.llm),
+                    SynthesizerConfig(verificador=verificador, voltas_max=voltas_max, reparo=reparo),
+                ),
             )
 
             def progresso(n, total, r):
@@ -262,6 +271,7 @@ def eval_v1(
         git_commit=_git_commit(),
         temperatura=None if no_synthesis else cfg.llm.temperature,
         num_ctx=None if no_synthesis else cfg.llm.num_ctx,
+        verificador={"voltas_max": voltas_max, "reparo": reparo} if (verificador and not no_synthesis) else None,
     )
     out.mkdir(parents=True, exist_ok=True)
     sufixo = (f"_{variante}" if variante else "") + f"_{retrieval}" + ("_retrieval" if no_synthesis else "")
@@ -645,6 +655,8 @@ def judge_claims_compare(
     judge_provider: str = typer.Option("ollama", "--judge-provider"),
     judge_model: str = typer.Option(..., "--judge-model", help="Ex.: gemma2:9b ou gpt-4o-mini"),
     num_ctx: int = typer.Option(8192, "--num-ctx", help="Ollama: janela de contexto"),
+    max_tokens: int = typer.Option(500, "--max-tokens",
+                                   help="Limite por veredito; use ~4000 para modelos de raciocínio (gpt-oss)"),
     config: Optional[Path] = typer.Option(None, "--config", "-c"),
 ):
     """Julga de novo, com outro modelo, as MESMAS afirmações que você rotulou e compara com seus rótulos.
@@ -692,7 +704,7 @@ def judge_claims_compare(
             for k, r in enumerate(rotulos, 1):
                 item = item_por_id[r["id"]]
                 textos = [texto_por_chunk.get(c, "") for c in item.get("recuperados") or [] if c]
-                v = await verificar_afirmacao(llm, r["afirmacao"], textos)
+                v = await verificar_afirmacao(llm, r["afirmacao"], textos, max_tokens=max_tokens)
                 saida.append({**r, "juiz_novo": v["veredito"], "detalhe": v})
                 typer.echo(f"  [{k}/{len(rotulos)}] {r['id']}  {v['veredito']}")
             return saida
@@ -714,7 +726,9 @@ def judge_claims_compare(
     typer.echo("")
     for nome, c, campo in ((rel["juiz"]["modelo"], antigo, "juiz"), (modelo, novo, "juiz_novo")):
         m = c.get("afirmacao", {})
-        typer.echo(f"{nome:<28} n={m.get('n')}  acordo={m.get('acordo')}  kappa={m.get('kappa')}")
+        ic = m.get("kappa_ic95")
+        ic_txt = f" (IC 95% {ic[0]} a {ic[1]})" if ic else ""
+        typer.echo(f"{nome:<28} n={m.get('n')}  acordo={m.get('acordo')}  kappa={m.get('kappa')}{ic_txt}")
         for j in ("apoiada", "nao_apoiada"):
             a = sum(1 for s in saida if s[campo] == j and s["humano"] == "apoiada")
             b = sum(1 for s in saida if s[campo] == j and s["humano"] == "nao_apoiada")
@@ -725,7 +739,7 @@ def judge_claims_compare(
     nome_arq = judge_model.replace(":", "-").replace("/", "-")
     destino = relatorio_juiz.with_name(relatorio_juiz.stem + f"_afirmacoes_{nome_arq}.json")
     destino.write_text(json.dumps({
-        "modelo": modelo, "num_ctx": cfg.llm.num_ctx, "git_commit": _git_commit(),
+        "modelo": modelo, "num_ctx": cfg.llm.num_ctx, "max_tokens": max_tokens, "git_commit": _git_commit(),
         "data": datetime.now().isoformat(timespec="seconds"),
         "concordancia": {"anterior": antigo, "novo": novo}, "afirmacoes": saida,
     }, ensure_ascii=False, indent=2), encoding="utf-8")

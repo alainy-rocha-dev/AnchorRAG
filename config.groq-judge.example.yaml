@@ -1,0 +1,10 @@
+# Juiz via Groq (API compatível com OpenAI). A chave NÃO vai neste arquivo:
+# defina a variável de ambiente GROQ_API_KEY antes de rodar.
+#   anchor-rag judge-claims-compare <relatorio_juiz.json> --judge-provider openai \
+#       --judge-model openai/gpt-oss-120b --max-tokens 4000 --config config.groq-judge.example.yaml
+llm:
+  provider: "openai"
+  model: "openai/gpt-oss-120b"
+  api_key_env: "GROQ_API_KEY"
+  base_url: "https://api.groq.com/openai/v1"
+  timeout: 180

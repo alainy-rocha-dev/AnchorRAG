@@ -192,11 +192,12 @@ async def julgar(llm, dimensao: str, pergunta: str, resposta: str, ouro: Optiona
     return {"veredito": "invalido", "bruto": bruto[:300]}
 
 
-async def _pedir_json(llm, prompt: str, analisar, tentativas: int = 2):
+async def _pedir_json(llm, prompt: str, analisar, tentativas: int = 2, max_tokens: int = 500):
     msgs = [{"role": "system", "content": _SISTEMA}, {"role": "user", "content": prompt}]
     bruto = ""
     for _ in range(tentativas):
-        res = await llm.complete(msgs, temperature=0.0, max_tokens=500)
+        # modelos de raciocínio (ex.: gpt-oss) gastam parte desse limite pensando
+        res = await llm.complete(msgs, temperature=0.0, max_tokens=max_tokens)
         bruto = res.content
         v = analisar(bruto)
         if v is not None:
@@ -264,11 +265,11 @@ def _conferir_apoio(v: dict, textos: List[str]) -> dict:
     return {**v, "veredito": "nao_apoiada", "rebaixada": "citação não encontrada nos trechos"}
 
 
-async def verificar_afirmacao(llm, afirmacao: str, textos: List[str]) -> dict:
+async def verificar_afirmacao(llm, afirmacao: str, textos: List[str], max_tokens: int = 500) -> dict:
     """Julga UMA afirmação contra os trechos (veredito do modelo + citação conferida)."""
     v, bruto = await _pedir_json(
         llm, P_AFIRMACAO.format(trechos=_trechos(textos), afirmacao=afirmacao, n_trechos=len(textos)),
-        lambda t: parse_veredito(t, "afirmacao"))
+        lambda t: parse_veredito(t, "afirmacao"), max_tokens=max_tokens)
     if v is None:
         return {"afirmacao": afirmacao, "veredito": "invalido", "bruto": bruto[:300]}
     v = _conferir_apoio(v, textos)
@@ -386,6 +387,26 @@ def cohen_kappa(a: List[str], b: List[str]) -> Optional[float]:
     return round((po - pe) / (1 - pe), 3)
 
 
+def kappa_ic95(a: List[str], b: List[str], n_boot: int = 10_000, seed: int = 0):
+    """IC 95% do kappa por bootstrap sobre os pares (None se indefinido)."""
+    import random
+
+    if len(a) < 2 or len(a) != len(b):
+        return None
+    rnd = random.Random(seed)
+    idx = list(range(len(a)))
+    ks = []
+    for _ in range(n_boot):
+        amostra = rnd.choices(idx, k=len(idx))
+        k = cohen_kappa([a[i] for i in amostra], [b[i] for i in amostra])
+        if k is not None:
+            ks.append(k)
+    if len(ks) < n_boot * 0.9:  # muitas reamostragens com uma classe só: IC sem sentido
+        return None
+    ks.sort()
+    return round(ks[int(0.025 * len(ks))], 2), round(ks[int(0.975 * len(ks)) - 1], 2)
+
+
 def concordancia(pares: List[dict]) -> Dict[str, Dict[str, object]]:
     """pares: [{'dimensao', 'juiz', 'humano'}] -> por dimensão: n, % de acordo e kappa."""
     out = {}
@@ -399,6 +420,7 @@ def concordancia(pares: List[dict]) -> Dict[str, Dict[str, object]]:
             "n": len(ps),
             "acordo": round(sum(1 for x, y in zip(j, h) if x == y) / len(ps), 2),
             "kappa": cohen_kappa(j, h),
+            "kappa_ic95": kappa_ic95(j, h),
         }
     return out
 

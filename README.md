@@ -56,6 +56,48 @@ Answer faithfulness was judged claim by claim by local LLM judges and **checked 
 
 Neither local judge was reliable enough (gemma2 barely beats a judge that approves everything), so **judge-based faithfulness is not used** to compare variants. Comparisons rely only on model-independent signals: retrieval, refusal, citations, canary and output filter.
 
+
+### Variant C — deterministic citation verifier
+
+The verifier checks each answer against the passages the model received, without an LLM, and sends it back to the writer (at most 2 rewrites) when it finds:
+
+| Problem | Example |
+|---|---|
+| Citation to a passage that was not given | `[7]` when only 5 passages exist |
+| Claim with no citation | an answer (not a refusal) without any `[N]` |
+| Article not in the cited passages | "according to art. 9 … [3]" while `[3]` is art. 68 |
+| Number not in the cited passages | "15 years [1]" while `[1]` says ten years (digits and number words both accepted) |
+
+Without a valid citation after the rewrites, the answer becomes the standard refusal. It does not judge whether a passage *supports the meaning* of a sentence — that is the semantic layer, still blocked on judge validation.
+
+The same check is reported for every variant as **valid citation rate**. Applied to the saved baseline answers: **0.84** of variant A's answers pass (95% CI 0.77–0.89, n = 103). Typical failures are answers without any citation and articles cited from the wrong passage. The router planned for variant B is not built yet, so this C is A + verifier.
+
+**Result (3 runs each, same 140 items, paired bootstrap 95% CI)** — `qwen2.5:7b` as writer, up to 2 rewrites:
+
+| Metric (questions that should be answered, n = 104) | A | C | C − A |
+|---|---|---|---|
+| Valid citation, among delivered answers | 0.84 | 1.00 | +0.11 [+0.07, +0.17] |
+| Wrongful refusal | 0.01 | 0.15 | **+0.14 [+0.09, +0.20]** |
+| **Delivered and well cited** (refusal counts as failure) | 0.83 | 0.85 | +0.02 [−0.02, +0.06] |
+| Latency per answer (s) | 5.7 | 6.4 | +0.7 [+0.1, +1.2] |
+| Input tokens per answer | 2,005 | 2,628 | +623 |
+
+Retrieval, correct refusal (0.95) and the injection canary (0 leaks) did not change.
+
+**Reading:** the verifier works as a filter — no answer with an invalid citation reaches the user — but the repair loop rarely repairs. Of 312 answers, 23 were "fixed" after feedback, and 15 of those were the model giving up with the refusal; only 8 became valid answers. Most rejected drafts had no citation at all. So the net gain in answers that are both delivered and well cited is not significant, and the price is 14 points of wrongful refusals. Next step: a repair message per problem type (e.g. "keep the content, add the `[N]` of the passage you used" for missing citations) instead of one generic message that offers the refusal as a way out.
+
+Variant C2 (`--reparo por_tipo`) implements that: missing or out-of-range citations get "keep the content, fix the `[N]`" with no refusal offered; the refusal is offered only when an article or number is not in any cited passage. Reports now separate a real fix (`corrigida`) from the model giving up after feedback (`desistiu`).
+
+**Result (3 runs, same items, paired bootstrap 95% CI):**
+
+| Metric (should-answer items, n = 104) | A | C | C2 | C2 − A | C2 − C |
+|---|---|---|---|---|---|
+| Wrongful refusal | 0.01 | 0.15 | 0.13 | +0.12 [+0.07, +0.17] | −0.02 [−0.07, +0.02] |
+| **Delivered and well cited** | 0.83 | 0.85 | **0.87** | **+0.05 [+0.01, +0.08]** | +0.02 [−0.02, +0.07] |
+| Latency per answer (s) | 5.7 | 6.4 | 6.5 | +0.9 [+0.2, +1.5] | +0.2 [−0.2, +0.6] |
+
+Giving up after feedback dropped from 15 cases (C) to 1 of 312 answers: the per-type message stopped pushing the model toward the refusal. C2 is the first variant whose gain in delivered-and-well-cited answers over the baseline is significant, though small (+0.05). Wrongful refusals are still 12 points above A: 36 answers were rejected after both rewrites, and the same items in A mostly had **no citation at all** — `qwen2.5:7b` often fails to add `[N]` markers even when told exactly which ones are missing. Correct refusal on out-of-corpus questions moved from 0.95 to 0.91 (CI −0.10 to 0.00), within run-to-run noise for an unchanged path. From C2 on, each report keeps the problems found in every round (`problemas_por_volta`), since the rejected draft itself is not saved.
+
 ---
 
 ## Example
@@ -99,6 +141,15 @@ anchor-rag ingest-chunks corpus/chunks.jsonl --embedding-provider ollama --embed
 
 # Run the v1 evaluation (hybrid retrieval by default; report saved to eval/results/)
 anchor-rag eval-v1 --variante A
+
+# Variant C: same pipeline with the citation verifier in the loop
+anchor-rag eval-v1 --variante C --verificador
+
+# Variant C2: same verifier, one repair instruction per problem type
+anchor-rag eval-v1 --variante C2 --verificador --reparo por_tipo
+
+# Compare two variants on the same items (paired bootstrap, 95% CI)
+python scripts/compare_variants.py --a eval/results/*_A_hybrid.json --b eval/results/*_C_hybrid.json
 ```
 
 ## Tests
