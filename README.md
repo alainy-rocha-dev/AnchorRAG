@@ -8,7 +8,9 @@ A local Retrieval-Augmented Generation pipeline that answers questions about **B
 
 The project is about **measurement**: a 140-item, human-reviewed evaluation dataset, a frozen baseline with confidence intervals, paired comparisons between variants, and an honest record of what worked and what didn't ([`DECISIONS.md`](DECISIONS.md)).
 
-<!-- Demo video: upload docs/demo.mp4 by dragging it into a GitHub issue/PR comment, then paste the generated link here. -->
+https://github.com/user-attachments/assets/93bdfcb7-7ac1-4569-9e79-ea828eeec8ce
+
+*45-second demo, recorded in the terminal. LLM waits are sped up 2×; the timings shown on screen are the real ones.*
 
 ```
 python scripts/demo.py     # 4 scenes: cited answer · out-of-corpus refusal · prompt-leak request · injected passage

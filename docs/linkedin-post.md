@@ -1,6 +1,6 @@
 # Post do LinkedIn: AnchorRAG
 
-Anexar o vídeo `docs/demo.mp4` (nativo, com legendas). Colocar o link do repositório no primeiro comentário, se preferir não ter link no corpo do post.
+Anexar o vídeo `anchorrag-demo-editado.mp4` (nativo, 45 s; esperas do LLM aceleradas 2×, avisar na legenda). Colocar o link do repositório no primeiro comentário, se preferir não ter link no corpo do post.
 
 ---
 
