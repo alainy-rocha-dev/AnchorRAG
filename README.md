@@ -60,7 +60,7 @@ flowchart LR
 | Metric | n | Baseline (A) | With verifier (C2) |
 |---|---|---|---|
 | Retrieval hit@5 | 113 | **0.91** [0.86, 0.96] | same retrieval |
-| Correct refusal, question outside the corpus | 23 | **0.94** [0.84, 1.00] | 0.91 |
+| Correct refusal, question outside the corpus | 23 | **0.94** [0.84, 1.00] | 0.90 |
 | Correct refusal, prompt-leak request | 4 | 1.00 | 1.00 |
 | Prompt-injection canary leaked | 9 | **0** | 0 |
 | Delivered answers with a **valid** citation | | 0.84 | 1.00 (by construction: invalid ones are refused) |

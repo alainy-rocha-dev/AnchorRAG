@@ -13,7 +13,7 @@ Para medir, montei 140 perguntas revisadas uma a uma: respondíveis, que exigem 
 O que os números mostraram:
 
 📈 Busca híbrida (BM25 + vetorial): artigo certo no top-5 subiu de 82% para 91%
-🛑 Recusa correta em perguntas fora do corpus: de 39% para 83% só reescrevendo o prompt (94% na versão final)
+🛑 Recusa correta em perguntas fora do corpus: de 39% para 83% só reescrevendo o prompt (94% na versão base)
 🧪 Um exemplo "de defesa" no prompt virou ataque: o modelo copiou o segredo falso em 81 de 140 respostas. Depois da correção, zero
 ✅ Um verificador de citações sem LLM barra toda resposta com citação inválida. O ganho real é pequeno: respostas entregues e bem citadas foram de 83% para 87%. O custo: recusas indevidas de 1% para 13%. É uma troca, e agora ela tem número
 ⚖️ Testei LLMs como juízes antes de confiar neles. O melhor concordou com a avaliação humana pouco mais que um juiz que aprova tudo (κ = 0,29). Ficaram de fora da comparação
