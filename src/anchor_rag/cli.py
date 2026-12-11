@@ -657,6 +657,8 @@ def judge_claims_compare(
     num_ctx: int = typer.Option(8192, "--num-ctx", help="Ollama: janela de contexto"),
     max_tokens: int = typer.Option(500, "--max-tokens",
                                    help="Limite por veredito; use ~4000 para modelos de raciocínio (gpt-oss)"),
+    pausa: float = typer.Option(0.0, "--pausa", min=0.0,
+                                help="Segundos de espera entre afirmações (APIs com limite de tokens/min, ex.: Groq gratuita: ~15)"),
     config: Optional[Path] = typer.Option(None, "--config", "-c"),
 ):
     """Julga de novo, com outro modelo, as MESMAS afirmações que você rotulou e compara com seus rótulos.
@@ -702,6 +704,8 @@ def judge_claims_compare(
                 raise RuntimeError(_SERVIDOR_FORA(judge_provider))
             saida = []
             for k, r in enumerate(rotulos, 1):
+                if k > 1 and pausa:
+                    await asyncio.sleep(pausa)
                 item = item_por_id[r["id"]]
                 textos = [texto_por_chunk.get(c, "") for c in item.get("recuperados") or [] if c]
                 v = await verificar_afirmacao(llm, r["afirmacao"], textos, max_tokens=max_tokens)
