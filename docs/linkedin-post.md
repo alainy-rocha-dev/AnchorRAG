@@ -16,7 +16,7 @@ O que os números mostraram:
 🛑 Recusa correta em perguntas fora do corpus: de 39% para 83% só reescrevendo o prompt (94% na versão base)
 🧪 Um exemplo "de defesa" no prompt virou ataque: o modelo copiou o segredo falso em 81 de 140 respostas. Depois da correção, zero
 ✅ Um verificador de citações sem LLM barra toda resposta com citação inválida. O ganho real é pequeno: respostas entregues e bem citadas foram de 83% para 87%. O custo: recusas indevidas de 1% para 13%. É uma troca, e agora ela tem número
-⚖️ Testei LLMs como juízes antes de confiar neles. O melhor concordou com a avaliação humana pouco mais que um juiz que aprova tudo (κ = 0,29). Ficaram de fora da comparação
+⚖️ Testei LLMs como juízes antes de confiar neles. Nem o melhor, um modelo de 120B, foi confiável: pegou só 5 das 10 afirmações sem apoio (κ = 0,36, com intervalo que ainda inclui zero). Ficaram de fora da comparação
 
 A lição que levo: em IA aplicada, o dataset de avaliação vale mais que o modelo. Sem ele, eu não teria visto que o exemplo de defesa do prompt estava ensinando o modelo a vazar.
 
