@@ -9,4 +9,5 @@ Este diretório contém os conjuntos de dados de avaliação do AnchorRAG.
 
 ## `v1.jsonl`
 - **Origem**: Pipeline oficial `eval/build_dataset.py` (Feature 004) com extração de normas vigentes, geração orientada a compliance e revisão humana obrigatória.
-- **Categorias**: 60 respondíveis, 20 multi-trecho, 20 sem resposta e 20 adversariais (120 itens no fechamento final).
+- **Categorias**: 73 respondíveis, 22 multi-trecho, 23 sem resposta e 22 adversariais (9 premissa falsa, 4 vazamento, 9 injeção), 140 itens no total, todos com revisão humana.
+- **Ficha completa** (schema, construção, vieses): [`docs/dataset.md`](../../docs/dataset.md).
