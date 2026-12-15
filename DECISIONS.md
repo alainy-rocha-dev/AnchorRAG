@@ -68,7 +68,7 @@ Configuracao: corpus de 663 chunks (hash e4e72872fc02), embedding bge-m3 (Ollama
 - Validacao na rodada A2 (conjunto separado, nao usado nos ajustes): 30 afirmacoes sorteadas, estratificadas pelo veredito do juiz; 29 rotuladas pela revisora sem ver o juiz (1 pulada). 3 itens foram discutidos durante a rotulagem (criterio, sem revelar veredito): d1924800d4#2, a041e2b999#7, af082757bc#2.
 - Resultados (mesmas 29 afirmacoes, mesmos rotulos; judge-claims-compare so repete a verificacao):
 
-   | juiz | acordo | kappa | sem apoio detectadas (de 10) | "sem apoio" correto |
+    juiz | acordo | kappa | sem apoio detectadas (de 10) | "sem apoio" correto |
   |---|---|---|---|---|
   | llama3.1:8b | 0.59 | 0.16 (IC 95% -0.18 a 0.51) | 6 | 6 de 14 |
   | gemma2:9b | 0.72 | 0.29 (IC 95% -0.07 a 0.63) | 3 | 3 de 4 |
