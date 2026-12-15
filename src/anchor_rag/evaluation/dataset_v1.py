@@ -400,18 +400,97 @@ async def evaluate_v1(
     k: int = 5,
     sintetizar: bool = True,
     on_item=None,
+    feitos: Optional[Dict[str, ItemResult]] = None,
+    pausa: float = 0.0,
+    parar_apos_erros: int = 0,
+    on_concluido=None,
 ) -> List[ItemResult]:
-    resultados = []
+    """Avalia os itens em ordem.
+
+    feitos: resultados de uma rodada interrompida (por id); esses itens não rodam de novo.
+    pausa: segundos de espera entre itens que chamam o modelo (APIs com limite de tokens/min).
+    parar_apos_erros: com N > 0, para depois de N erros seguidos (ex.: cota diária da API
+        esgotada) e devolve a lista incompleta, sem os itens desses erros; 0 = nunca para.
+    on_concluido: chamado com cada resultado SEM erro assim que sai (para gravar o parcial).
+    """
+    import asyncio
+
+    feitos = feitos or {}
+    resultados: List[ItemResult] = []
+    seguidos: List[ItemResult] = []  # erros seguidos ainda não confirmados como pane
+    rodou = False
     for n, item in enumerate(itens, 1):
+        if item.id in feitos:
+            resultados.append(feitos[item.id])
+            continue
+        if rodou and pausa:
+            await asyncio.sleep(pausa)
+        rodou = True
         try:
             r = await run_item(pipeline, item, k, sintetizar)
         except Exception as e:  # registra e segue: um item com erro não derruba a avaliação
             r = ItemResult(id=item.id, subtipo=item.subtipo, pergunta=item.pergunta,
                            esperados=item.chunk_ids, recuperados=[], scores=[], erro=repr(e))
-        resultados.append(r)
         if on_item:
             on_item(n, len(itens), r)
-    return resultados
+        if r.erro is None:
+            resultados.extend(seguidos)
+            seguidos = []
+            resultados.append(r)
+            if on_concluido:
+                on_concluido(r)
+            continue
+        seguidos.append(r)
+        if parar_apos_erros and len(seguidos) >= parar_apos_erros:
+            return resultados  # interrompida: os itens com erro rodam de novo na retomada
+    return resultados + seguidos
+
+
+# ------------------------------------------------------------- rodada parcial (retomada)
+
+def escrever_cabecalho_parcial(path: Path, cabecalho: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"_cabecalho": cabecalho}, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def anexar_parcial(path: Path, registro: Dict[str, Any]) -> None:
+    """Acrescenta uma linha e grava no disco na hora: uma queda não perde o item."""
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(registro, ensure_ascii=False) + "\n")
+        f.flush()
+
+
+def ler_parcial(path: Path) -> tuple[Dict[str, Any], Dict[str, ItemResult], float]:
+    """Lê o arquivo parcial: (cabeçalho, resultados por id, segundos já gastos nas sessões)."""
+    cabecalho: Optional[Dict[str, Any]] = None
+    feitos: Dict[str, ItemResult] = {}
+    duracao = 0.0
+    for linha in path.read_text(encoding="utf-8").splitlines():
+        if not linha.strip():
+            continue
+        try:
+            x = json.loads(linha)
+        except json.JSONDecodeError:
+            continue  # última linha cortada por uma queda no meio da gravação
+        if "_cabecalho" in x:
+            cabecalho = x["_cabecalho"]
+        elif "_sessao_s" in x:
+            duracao += float(x["_sessao_s"])
+        else:
+            feitos[x["id"]] = ItemResult(**x)
+    if cabecalho is None:
+        raise ValueError(f"{path} não tem cabeçalho: não é um parcial do eval-v1")
+    return cabecalho, feitos, duracao
+
+
+# campos do cabeçalho que precisam bater para retomar (o resto, ex. git_commit, só avisa)
+CAMPOS_DA_RODADA = ("dataset_sha256", "embedding_model", "llm", "retrieval", "k", "sintetizou",
+                    "variante", "temperatura", "num_ctx", "verificador", "categoria", "limit")
+
+
+def diferencas_da_rodada(cabecalho: Dict[str, Any], atual: Dict[str, Any]) -> List[str]:
+    return [f"{c}: parcial={cabecalho.get(c)!r}, agora={atual.get(c)!r}"
+            for c in CAMPOS_DA_RODADA if cabecalho.get(c) != atual.get(c)]
 
 
 def format_table(resumo: Dict[str, Dict[str, Any]]) -> str:

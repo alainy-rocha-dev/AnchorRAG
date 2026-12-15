@@ -138,6 +138,9 @@ python scripts/demo.py "Quem deve aprovar a política de segurança cibernética
 OLLAMA="--embedding-provider ollama --embedding-model bge-m3 --llm-provider ollama --llm-model qwen2.5:7b"
 anchor-rag eval-v1 $OLLAMA --variante A
 anchor-rag eval-v1 $OLLAMA --variante C2 --verificador --reparo por_tipo
+# Over a rate-limited API: --pausa waits between items; after 3 errors in a row the run stops (exit 3)
+# and keeps finished items in a .parcial.jsonl next to the report. Same command + --retomar resumes it.
+anchor-rag eval-v1 ... --pausa 20 --retomar eval/results/<run>.parcial.jsonl
 
 # Paired comparison between two variants (bootstrap, 95% CI)
 python scripts/compare_variants.py --a eval/results/*_A_hybrid.json --b eval/results/*_C2_hybrid.json
