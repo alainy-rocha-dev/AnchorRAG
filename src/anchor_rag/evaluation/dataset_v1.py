@@ -485,7 +485,7 @@ def ler_parcial(path: Path) -> tuple[Dict[str, Any], Dict[str, ItemResult], floa
 
 # campos do cabeçalho que precisam bater para retomar (o resto, ex. git_commit, só avisa)
 CAMPOS_DA_RODADA = ("dataset_sha256", "embedding_model", "llm", "retrieval", "k", "sintetizou",
-                    "variante", "temperatura", "num_ctx", "verificador", "categoria", "limit")
+                    "variante", "temperatura", "num_ctx", "max_tokens", "verificador", "categoria", "limit")
 
 
 def diferencas_da_rodada(cabecalho: Dict[str, Any], atual: Dict[str, Any]) -> List[str]:

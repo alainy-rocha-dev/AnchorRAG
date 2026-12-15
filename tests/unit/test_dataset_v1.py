@@ -476,3 +476,5 @@ def test_retomada_recusa_parametros_diferentes():
     assert diferencas_da_rodada(cab, dict(cab)) == []
     difs = diferencas_da_rodada(cab, {**cab, "variante": "A"})
     assert len(difs) == 1 and "variante" in difs[0]
+    difs = diferencas_da_rodada({**cab, "max_tokens": 4000}, {**cab, "max_tokens": 2048})
+    assert len(difs) == 1 and "max_tokens" in difs[0]

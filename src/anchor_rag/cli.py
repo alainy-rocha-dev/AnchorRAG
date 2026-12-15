@@ -227,6 +227,7 @@ def eval_v1(
         "variante": variante,
         "temperatura": None if no_synthesis else cfg.llm.temperature,
         "num_ctx": None if no_synthesis else cfg.llm.num_ctx,
+        "max_tokens": None if no_synthesis else cfg.llm.max_tokens,
         "verificador": {"voltas_max": voltas_max, "reparo": reparo} if (verificador and not no_synthesis) else None,
         "categoria": categoria,
         "limit": limit,
