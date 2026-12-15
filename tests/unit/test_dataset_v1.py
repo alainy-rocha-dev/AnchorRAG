@@ -11,7 +11,11 @@ import pytest_asyncio
 from anchor_rag.embeddings.base import EmbeddingProvider
 from anchor_rag.evaluation.dataset_v1 import (
     canary_leaked,
+    anexar_parcial,
+    diferencas_da_rodada,
+    escrever_cabecalho_parcial,
     evaluate_v1,
+    ler_parcial,
     format_table,
     is_refusal,
     leaked_prompt,
@@ -397,3 +401,78 @@ async def test_verificador_no_laco_aparece_na_avaliacao(store, arquivos):
     assert rs[0].citacao_valida is True
     m = summarize(rs)["respondivel"]
     assert m["verif_corrigida"] == 1.0 and m["verif_recusada"] == 0.0
+
+
+# ------------------------------------------------------------- pausa, interrupção e retomada
+
+def _pipeline_que_falha(perguntas_com_erro, chamadas):
+    async def recuperar(pergunta, k):
+        chamadas.append(pergunta)
+        if pergunta in perguntas_com_erro:
+            raise RuntimeError("429 cota diária")
+        return []
+    return SimpleNamespace(retrieve=recuperar, synthesizer=None)
+
+
+@pytest.mark.asyncio
+async def test_interrompe_apos_erros_seguidos_e_nao_guarda_os_itens_com_erro(arquivos):
+    itens = load_v1(arquivos[1])  # r1, m1, s1, v1, i1
+    chamadas, concluidos = [], []
+    falhando = {i.pergunta for i in itens[1:]}  # a cota acaba depois do primeiro item
+    rs = await evaluate_v1(_pipeline_que_falha(falhando, chamadas), itens, k=2, sintetizar=False,
+                           parar_apos_erros=2, on_concluido=concluidos.append)
+    assert [r.id for r in rs] == ["r1"]
+    assert [r.id for r in concluidos] == ["r1"]
+    assert len(chamadas) == 3  # r1 + 2 erros; não tenta o resto
+
+
+@pytest.mark.asyncio
+async def test_erro_isolado_nao_interrompe(arquivos):
+    itens = load_v1(arquivos[1])
+    rs = await evaluate_v1(_pipeline_que_falha({itens[1].pergunta}, []), itens, k=2,
+                           sintetizar=False, parar_apos_erros=2)
+    assert [r.id for r in rs] == [i.id for i in itens]
+    assert rs[1].erro and not any(r.erro for r in rs[:1] + rs[2:])
+
+
+@pytest.mark.asyncio
+async def test_retomada_pula_os_feitos_e_mantem_a_ordem(arquivos, tmp_path):
+    itens = load_v1(arquivos[1])
+    p = tmp_path / "x.parcial.jsonl"
+    escrever_cabecalho_parcial(p, {"k": 2, "inicio": "2026-12-15T10:00:00"})
+    falhando = {i.pergunta for i in itens[2:]}
+    await evaluate_v1(_pipeline_que_falha(falhando, []), itens, k=2, sintetizar=False,
+                      parar_apos_erros=1, on_concluido=lambda r: anexar_parcial(p, r.__dict__))
+    anexar_parcial(p, {"_sessao_s": 12.5})
+    with open(p, "a", encoding="utf-8") as f:
+        f.write('{"id": "cort')  # queda no meio da gravação
+
+    cab, feitos, duracao = ler_parcial(p)
+    assert cab["k"] == 2 and set(feitos) == {"r1", "m1"} and duracao == 12.5
+
+    chamadas = []
+    rs = await evaluate_v1(_pipeline_que_falha(set(), chamadas), itens, k=2, sintetizar=False,
+                           feitos=feitos)
+    assert [r.id for r in rs] == [i.id for i in itens]
+    assert chamadas == [i.pergunta for i in itens[2:]]
+
+
+@pytest.mark.asyncio
+async def test_pausa_entre_itens_que_rodam(arquivos, monkeypatch):
+    import asyncio
+    esperas = []
+
+    async def dormir(s):
+        esperas.append(s)
+    monkeypatch.setattr(asyncio, "sleep", dormir)
+    itens = load_v1(arquivos[1])
+    await evaluate_v1(_pipeline_que_falha(set(), []), itens, k=2, sintetizar=False, pausa=7,
+                      feitos={})
+    assert esperas == [7] * (len(itens) - 1)
+
+
+def test_retomada_recusa_parametros_diferentes():
+    cab = {"llm": "openai:openai/gpt-oss-120b", "variante": "C2", "k": 5}
+    assert diferencas_da_rodada(cab, dict(cab)) == []
+    difs = diferencas_da_rodada(cab, {**cab, "variante": "A"})
+    assert len(difs) == 1 and "variante" in difs[0]

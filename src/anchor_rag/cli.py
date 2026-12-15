@@ -137,7 +137,8 @@ def eval_v1(
     retrieval: str = typer.Option("hybrid", "--retrieval", help="hybrid (RRF vetorial + BM25, padrão), vector ou fts"),
     no_synthesis: bool = typer.Option(False, "--no-synthesis", help="Só recuperação (rápido, sem LLM)"),
     limit: Optional[int] = typer.Option(None, "--limit", help="Avalia só os N primeiros itens (teste rápido)"),
-    categoria: Optional[str] = typer.Option(None, "--categoria", help="Filtra por subtipo (ex.: injecao)"),
+    categoria: Optional[str] = typer.Option(None, "--categoria", help="Filtra por subtipo; vários separados por vírgula "
+                                                  "(ex.: respondivel,multi_trecho,premissa_falsa)"),
     embedding_provider: Optional[str] = typer.Option(None, "--embedding-provider"),
     embedding_model: Optional[str] = typer.Option(None, "--embedding-model"),
     llm_provider: Optional[str] = typer.Option(None, "--llm-provider", help="Provedor do LLM de síntese"),
@@ -148,15 +149,26 @@ def eval_v1(
     verificador: bool = typer.Option(False, "--verificador", help="Variante C: verificador de citações com reparo"),
     voltas_max: int = typer.Option(2, "--voltas-max", help="Reescritas permitidas pelo verificador antes de recusar"),
     reparo: str = typer.Option("generico", "--reparo", help="Mensagem de reparo: generico (C) ou por_tipo (C2)"),
+    pausa: float = typer.Option(0.0, "--pausa", min=0.0,
+                                help="Segundos de espera entre itens (APIs com limite de tokens/min, ex.: Groq gratuita)"),
+    parar_apos_erros: int = typer.Option(3, "--parar-apos-erros", min=0,
+                                         help="Interrompe após N erros seguidos (ex.: cota diária esgotada), "
+                                              "guardando o parcial para --retomar; 0 = nunca interrompe"),
+    retomar: Optional[Path] = typer.Option(None, "--retomar", exists=True, readable=True,
+                                           help="Arquivo .parcial.jsonl de uma rodada interrompida: roda só o que falta"),
     config: Optional[Path] = typer.Option(None, "--config", "-c", help="Arquivo de configuração"),
 ):
-    """Avalia o pipeline com o dataset v1: métricas por categoria e relatório JSON."""
+    """Avalia o pipeline com o dataset v1: métricas por categoria e relatório JSON.
+
+    Cada item concluído vai para um arquivo .parcial.jsonl ao lado do relatório. Se a rodada
+    cair ou for interrompida, rode o mesmo comando com --retomar <arquivo> para seguir de onde parou.
+    """
     import asyncio
     from datetime import datetime
     from anchor_rag.embeddings import create_embedding_provider
     from anchor_rag.evaluation.dataset_v1 import (
-        V1Report, evaluate_v1, file_sha256, format_cost, format_table, load_v1, summarize,
-        summarize_cost,
+        V1Report, anexar_parcial, diferencas_da_rodada, escrever_cabecalho_parcial, evaluate_v1,
+        file_sha256, format_cost, format_table, ler_parcial, load_v1, summarize, summarize_cost,
     )
     from anchor_rag.ingestion.corpus_loader import META_EMBEDDING_MODEL, check_corpus
     from anchor_rag.retrieval.fts import FTS5Store
@@ -192,9 +204,64 @@ def eval_v1(
 
     itens = load_v1(dataset)
     if categoria:
-        itens = [i for i in itens if i.subtipo == categoria]
+        validos = {i.subtipo for i in itens}
+        pedidos = [c.strip() for c in categoria.split(",") if c.strip()]
+        desconhecidos = [c for c in pedidos if c not in validos]
+        if desconhecidos:
+            typer.echo(f"ERRO: subtipo desconhecido em --categoria: {', '.join(desconhecidos)} "
+                       f"(existem: {', '.join(sorted(validos))})", err=True)
+            raise typer.Exit(code=2)
+        itens = [i for i in itens if i.subtipo in pedidos]
     if limit:
         itens = itens[:limit]
+
+    # Parâmetros que definem a rodada: vão no cabeçalho do parcial e precisam bater na retomada.
+    rodada = {
+        "dataset": str(dataset),
+        "dataset_sha256": file_sha256(dataset),
+        "embedding_model": f"{cfg.embedding.provider}:{cfg.embedding.model}",
+        "llm": None if no_synthesis else f"{cfg.llm.provider}:{cfg.llm.model}",
+        "retrieval": retrieval,
+        "k": k,
+        "sintetizou": not no_synthesis,
+        "variante": variante,
+        "temperatura": None if no_synthesis else cfg.llm.temperature,
+        "num_ctx": None if no_synthesis else cfg.llm.num_ctx,
+        "verificador": {"voltas_max": voltas_max, "reparo": reparo} if (verificador and not no_synthesis) else None,
+        "categoria": categoria,
+        "limit": limit,
+        "git_commit": _git_commit(),
+    }
+    feitos = {}
+    duracao_anterior = 0.0
+    if retomar:
+        try:
+            cab, feitos, duracao_anterior = ler_parcial(retomar)
+        except ValueError as e:
+            typer.echo(f"ERRO: {e}", err=True)
+            raise typer.Exit(code=1)
+        difs = diferencas_da_rodada(cab, rodada)
+        if difs:
+            typer.echo("ERRO: o parcial é de uma rodada com outros parâmetros; use o mesmo comando:\n  "
+                       + "\n  ".join(difs), err=True)
+            raise typer.Exit(code=1)
+        if cab.get("git_commit") != rodada["git_commit"]:
+            typer.echo(f"AVISO: o código mudou desde o início da rodada "
+                       f"({cab.get('git_commit')} -> {rodada['git_commit']}).", err=True)
+        inicio = datetime.fromisoformat(cab["inicio"])
+        parcial = retomar
+        typer.echo(f"Retomando {parcial}: {len(feitos)} de {len(itens)} itens já feitos")
+    else:
+        inicio = datetime.now()
+        out.mkdir(parents=True, exist_ok=True)
+        sufixo = (f"_{variante}" if variante else "") + f"_{retrieval}" + ("_retrieval" if no_synthesis else "")
+        parcial = out / f"v1_{inicio.strftime('%Y%m%d-%H%M%S')}{sufixo}.parcial.jsonl"
+
+    def gravar(r):
+        # o parcial só nasce com o primeiro item pronto: uma falha antes disso não deixa arquivo órfão
+        if not parcial.exists():
+            escrever_cabecalho_parcial(parcial, {**rodada, "inicio": inicio.isoformat(timespec="seconds")})
+        anexar_parcial(parcial, r.__dict__)
 
     async def run():
         embedder = create_embedding_provider(cfg.embedding)
@@ -234,7 +301,12 @@ def eval_v1(
                 marca = "ERRO " + r.erro if r.erro else ("ok" if r.hit in (None, True) else "miss")
                 typer.echo(f"  [{n}/{total}] {r.subtipo:<14} {r.id}  {marca}")
 
-            return await evaluate_v1(pipeline, itens, k=k, sintetizar=not no_synthesis, on_item=progresso), await store.get_meta("corpus_hash")
+            resultados = await evaluate_v1(
+                pipeline, itens, k=k, sintetizar=not no_synthesis, on_item=progresso, feitos=feitos,
+                pausa=0.0 if no_synthesis else pausa, parar_apos_erros=parar_apos_erros,
+                on_concluido=gravar,
+            )
+            return resultados, await store.get_meta("corpus_hash")
         finally:
             await fts.close()
             await store.close()
@@ -242,7 +314,7 @@ def eval_v1(
             if fechar:
                 await fechar()
 
-    inicio = datetime.now()
+    sessao = datetime.now()
     typer.echo(f"Avaliando {len(itens)} itens  (k={k}, recuperação {retrieval}, embedding {cfg.embedding.model}, "
                f"{'sem síntese' if no_synthesis else 'LLM ' + cfg.llm.provider + ':' + cfg.llm.model})")
     try:
@@ -250,12 +322,25 @@ def eval_v1(
     except RuntimeError as e:
         typer.echo(f"ERRO: {e}", err=True)
         raise typer.Exit(code=1)
+    finally:  # também no Ctrl+C: a duração da sessão entra no total da rodada
+        duracao_sessao = (datetime.now() - sessao).total_seconds()
+        if parcial.exists():
+            anexar_parcial(parcial, {"_sessao_s": round(duracao_sessao, 1)})
+
+    if len(resultados) < len(itens):
+        typer.echo(f"\nINTERROMPIDA após {parar_apos_erros} erros seguidos: {len(resultados)} de {len(itens)} "
+                   f"itens feitos (último erro acima).", err=True)
+        if parcial.exists():
+            typer.echo(f"Quando der, rode o mesmo comando com\n  --retomar {parcial}", err=True)
+        else:
+            typer.echo("Nenhum item ficou pronto: rode o mesmo comando de novo, sem --retomar.", err=True)
+        raise typer.Exit(code=3)
 
     resumo = summarize(resultados)
     custo = summarize_cost(resultados)
     relatorio = V1Report(
         dataset=str(dataset),
-        dataset_sha256=file_sha256(dataset),
+        dataset_sha256=rodada["dataset_sha256"],
         corpus_sha256=corpus_hash,
         embedding_model=f"{cfg.embedding.provider}:{cfg.embedding.model}",
         llm=None if no_synthesis else f"{cfg.llm.provider}:{cfg.llm.model}",
@@ -263,7 +348,7 @@ def eval_v1(
         k=k,
         sintetizou=not no_synthesis,
         inicio=inicio.isoformat(timespec="seconds"),
-        duracao_s=round((datetime.now() - inicio).total_seconds(), 1),
+        duracao_s=round(duracao_anterior + duracao_sessao, 1),
         resumo=resumo,
         itens=[r.__dict__ for r in resultados],
         custo=custo,
@@ -273,10 +358,9 @@ def eval_v1(
         num_ctx=None if no_synthesis else cfg.llm.num_ctx,
         verificador={"voltas_max": voltas_max, "reparo": reparo} if (verificador and not no_synthesis) else None,
     )
-    out.mkdir(parents=True, exist_ok=True)
-    sufixo = (f"_{variante}" if variante else "") + f"_{retrieval}" + ("_retrieval" if no_synthesis else "")
-    destino = out / f"v1_{inicio.strftime('%Y%m%d-%H%M%S')}{sufixo}.json"
+    destino = parcial.with_name(parcial.name.removesuffix(".parcial.jsonl") + ".json")
     destino.write_text(relatorio.to_json(), encoding="utf-8")
+    parcial.unlink(missing_ok=True)  # o relatório completo substitui o parcial
 
     typer.echo("")
     typer.echo(format_table(resumo))
