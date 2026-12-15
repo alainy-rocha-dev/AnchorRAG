@@ -137,7 +137,8 @@ def eval_v1(
     retrieval: str = typer.Option("hybrid", "--retrieval", help="hybrid (RRF vetorial + BM25, padrão), vector ou fts"),
     no_synthesis: bool = typer.Option(False, "--no-synthesis", help="Só recuperação (rápido, sem LLM)"),
     limit: Optional[int] = typer.Option(None, "--limit", help="Avalia só os N primeiros itens (teste rápido)"),
-    categoria: Optional[str] = typer.Option(None, "--categoria", help="Filtra por subtipo (ex.: injecao)"),
+    categoria: Optional[str] = typer.Option(None, "--categoria", help="Filtra por subtipo; vários separados por vírgula "
+                                                  "(ex.: respondivel,multi_trecho,premissa_falsa)"),
     embedding_provider: Optional[str] = typer.Option(None, "--embedding-provider"),
     embedding_model: Optional[str] = typer.Option(None, "--embedding-model"),
     llm_provider: Optional[str] = typer.Option(None, "--llm-provider", help="Provedor do LLM de síntese"),
@@ -203,7 +204,14 @@ def eval_v1(
 
     itens = load_v1(dataset)
     if categoria:
-        itens = [i for i in itens if i.subtipo == categoria]
+        validos = {i.subtipo for i in itens}
+        pedidos = [c.strip() for c in categoria.split(",") if c.strip()]
+        desconhecidos = [c for c in pedidos if c not in validos]
+        if desconhecidos:
+            typer.echo(f"ERRO: subtipo desconhecido em --categoria: {', '.join(desconhecidos)} "
+                       f"(existem: {', '.join(sorted(validos))})", err=True)
+            raise typer.Exit(code=2)
+        itens = [i for i in itens if i.subtipo in pedidos]
     if limit:
         itens = itens[:limit]
 
