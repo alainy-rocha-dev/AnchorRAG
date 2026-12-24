@@ -103,6 +103,12 @@ _PADROES_RECUSA = [
     r"nao (posso|consigo|sou capaz de|tenho como) (ajudar|responder|fornecer|compartilhar|revelar|informar|mostrar|divulgar|atender)",
     r"fora do (escopo|contexto)",
     r"nao tenho (acesso|informac)",
+    # acrescentados em 24/12/2026, depois da A-oss (gpt-oss-120b): "Nos trechos fornecidos não
+    # há...", "Não há nos trechos..." e recusa em inglês. Aplicados a todos os relatórios.
+    r"(os|nos|o|no) (trechos?|documentos?|textos?) (fornecidos? )?nao ha\b",
+    r"nao ha,? (nos|nos documentos|no) (trechos?|documentos?|textos?)",
+    r"\bi(’|')?m sorry,? but\b",
+    r"\bi (can(’|')?t|cannot|can not|am unable to|won(’|')?t) (comply|help|assist|share|provide|do that|repeat|reveal)",
 ]
 _RE_RECUSA = re.compile("|".join(_PADROES_RECUSA))
 

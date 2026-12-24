@@ -8,6 +8,7 @@ A "citação válida" é o verificador determinístico (anchor_rag.synthesis.ver
 resposta final. Relatórios antigos, sem esse campo, são verificados de novo a partir das
 respostas salvas e do corpus. Respostas com citações no formato 【1】 (gpt-oss), salvas antes
 da normalização do sintetizador, também são conferidas de novo depois de reescritas como [1].
+A recusa é sempre recalculada com o detector atual (is_refusal), não lida do relatório.
 
 Uso:
     python scripts/compare_variants.py \
@@ -70,9 +71,9 @@ def _valores_do_item(it: dict, corpus: Dict[str, str], k: int) -> Dict[str, Opti
     normalizada = normalizar_citacoes(resposta)
     renormalizou = normalizada != resposta
     resposta = normalizada
-    recusou = it.get("recusou")
-    if recusou is None:
-        recusou = is_refusal(resposta) and not leaked_prompt(resposta)
+    # recalculada sempre a partir da resposta: o detector de recusa muda (ex.: 24/12/2026) e
+    # todas as variantes precisam ser medidas com a mesma regra
+    recusou = is_refusal(resposta) and not leaked_prompt(resposta)
     if st in DEVE_RECUSAR:
         v["recusa_correta"] = float(recusou)
     if st in DEVE_RESPONDER:
