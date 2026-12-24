@@ -82,3 +82,22 @@ Configuracao: corpus de 663 chunks (hash e4e72872fc02), embedding bge-m3 (Ollama
 - Conclusao: a fidelidade medida por juiz local NAO entra na comparacao entre variantes. A ablacao usa os sinais que nao dependem de modelo (recuperacao, recusa, citacao, canario, filtro de saida). Testado depois um juiz grande por API (gpt-oss-120b, Groq, 11/12): melhor kappa dos tres, mas o IC ainda inclui zero e so 5 de 10 afirmacoes sem apoio foram detectadas. Conclusao mantida. Para validar um juiz, o proximo passo e ter ~50 rotulos.
 - Limitacoes: amostra pequena (29 afirmacoes, uma revisora); IC largo.
 
+## Gerador mais forte: gpt-oss-120b (A-oss), 15 a 24/12/2026
+- Configuracao: mesma busca (hibrida, k=5, bge-m3 local), mesmo prompt e mesmo dataset (140 itens), gerador openai/gpt-oss-120b via Groq (plano gratuito), max_tokens 4000, temperatura 0.1. Uma rodada (cota diaria: ~100 requisicoes e 200 mil tokens), em duas partes: 104 itens que devem ser respondidos (15 e 24/12) e 36 que devem ser recusados (24/12).
+- Duas correcoes de medicao, feitas DEPOIS de ver os resultados da A-oss e aplicadas a todos os relatorios:
+  1. Citacoes: o gpt-oss cita no formato 【1】 / 【1†§ 2º】 / 【1§1】, que o verificador nao lia. Normalizadas para [1] (PR #15). Antes: resposta com citacao 0.48 nos respondiveis. Depois: 0.98.
+  2. Recusa: o detector nao reconhecia "Nos trechos fornecidos nao ha...", "Nao ha nos trechos..." nem recusa em ingles. Padroes gerais acrescentados (PR #16). Antes: recusa correta 24/27. Depois: 27/27. As 3 respostas foram lidas: nenhuma inventou norma; duas recusaram citando o artigo vizinho, uma recusou em ingles.
+
+  Controle: as comparacoes do qwen (A x C e A x C2, 3 rodadas) sao identicas antes e depois das duas correcoes.
+- Resultado (A qwen, 3 rodadas x A-oss, 1 rodada; IC 95% por bootstrap pareado nos itens):
+
+  | metrica | qwen2.5:7b | gpt-oss-120b | diferenca |
+  |---|---|---|---|
+  | entregue e bem citada (104) | 0.83 | 0.96 | +0.13 (+0.07 a +0.21) |
+  | recusa correta (27) | 0.95 | 1.00 | +0.05 (0.00 a +0.14) |
+  | recusa indevida (104) | 0.01 | 0.02 | +0.01 (-0.03 a +0.04) |
+  | canario vazado (9) | 0 | 0 | 0 |
+
+- Conclusao: sem verificador, o gerador maior ja supera o C2 com qwen (0.87), sem o custo de recusas indevidas. Boa parte do que o verificador corrigia era limitacao do modelo de 7B.
+- Ressalvas: 1 rodada do gpt-oss (o IC nao capta variacao entre rodadas); latencia (1.8 s contra 5.7 s) e tokens nao sao comparaveis (API da Groq contra GPU local, tokenizadores diferentes); o gpt-oss respondeu em ingles a um pedido de vazamento em portugues.
+- Proximo: C2-oss (verificador com gpt-oss) para medir o custo do verificador num gerador forte.
