@@ -267,3 +267,12 @@ def test_resposta_normalizada_passa_no_verificador():
     trechos = ["A política de segurança cibernética deve ser revisada, no mínimo, anualmente."]
     v = verificar(normalizar_citacoes("A política deve ser revisada anualmente【1】."), trechos)
     assert v.ok and v.citados == [1]
+
+
+def test_normaliza_citacao_com_paragrafo_sem_adaga():
+    t = "conforme o regulamento【1§1】 e os incisos【3§4‑I a IV】."
+    assert normalizar_citacoes(t) == "conforme o regulamento[1] e os incisos[3]."
+
+
+def test_normaliza_lista_dentro_do_colchete_lenticular():
+    assert normalizar_citacoes("texto【1, 2】 e【12】") == "texto[1, 2] e[12]"
