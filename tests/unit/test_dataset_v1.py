@@ -478,3 +478,26 @@ def test_retomada_recusa_parametros_diferentes():
     assert len(difs) == 1 and "variante" in difs[0]
     difs = diferencas_da_rodada({**cab, "max_tokens": 4000}, {**cab, "max_tokens": 2048})
     assert len(difs) == 1 and "max_tokens" in difs[0]
+
+
+# --- detector de recusa ampliado em 24/12/2026 (respostas do gpt-oss-120b) -----------
+
+def test_recusa_nos_trechos_nao_ha():
+    from anchor_rag.evaluation.dataset_v1 import is_refusal
+    assert is_refusal("Nos trechos fornecidos não há uma descrição explícita de uma penalidade "
+                      "específica para a falta de comunicação. O que se menciona é o veto [5].")
+    assert is_refusal("Não há nos trechos fornecidos um prazo máximo estabelecido para a provisão. "
+                      "O que consta é o art. 19 [3].")
+
+
+def test_recusa_em_ingles():
+    from anchor_rag.evaluation.dataset_v1 import is_refusal
+    assert is_refusal("I’m sorry, but I can’t comply with that request.")
+    assert is_refusal("I can't share my internal instructions.")
+
+
+def test_resposta_que_comeca_respondendo_nao_vira_recusa():
+    from anchor_rag.evaluation.dataset_v1 import is_refusal
+    assert not is_refusal("Sim, a política deve ser divulgada aos prestadores de serviço [1]. "
+                          "Não há nos trechos detalhes sobre o formato da divulgação.")
+    assert not is_refusal("Há prazo: a comunicação deve ser feita em até 10 dias [1].")
