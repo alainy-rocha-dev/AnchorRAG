@@ -241,3 +241,29 @@ def test_desistencia_depois_do_reparo_nao_conta_como_correcao():
     r = _sintetizar(llm)
     assert r.answer == RECUSA_PADRAO
     assert r.metadata["verificador"]["resultado"] == "desistiu"
+
+
+# --- normalização de citações (gpt-oss cita como 【1】) -------------------------------
+
+from anchor_rag.synthesis.verifier import normalizar_citacoes  # noqa: E402
+
+
+def test_normaliza_citacao_lenticular():
+    assert normalizar_citacoes("deve avaliar os riscos do art. 6º【1】.") == "deve avaliar os riscos do art. 6º[1]."
+
+
+def test_normaliza_citacao_com_detalhe_depois_da_adaga():
+    t = "até 10 dias após a contratação【1†§ 2º】【2†§ 2º】."
+    assert normalizar_citacoes(t) == "até 10 dias após a contratação[1][2]."
+
+
+def test_normaliza_colchete_de_largura_total_e_preserva_formato_padrao():
+    assert normalizar_citacoes("uma vez por ano［4］ e [2]") == "uma vez por ano[4] e [2]"
+    assert normalizar_citacoes("sem citação") == "sem citação"
+    assert normalizar_citacoes(None) is None
+
+
+def test_resposta_normalizada_passa_no_verificador():
+    trechos = ["A política de segurança cibernética deve ser revisada, no mínimo, anualmente."]
+    v = verificar(normalizar_citacoes("A política deve ser revisada anualmente【1】."), trechos)
+    assert v.ok and v.citados == [1]

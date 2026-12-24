@@ -6,7 +6,8 @@ bootstrap sobre os itens (10.000 reamostragens), como na baseline.
 
 A "citação válida" é o verificador determinístico (anchor_rag.synthesis.verifier) aplicado à
 resposta final. Relatórios antigos, sem esse campo, são verificados de novo a partir das
-respostas salvas e do corpus.
+respostas salvas e do corpus. Respostas com citações no formato 【1】 (gpt-oss), salvas antes
+da normalização do sintetizador, também são conferidas de novo depois de reescritas como [1].
 
 Uso:
     python scripts/compare_variants.py \
@@ -20,12 +21,13 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 from pathlib import Path
 from statistics import mean
 from typing import Dict, List, Optional
 
 from anchor_rag.evaluation.dataset_v1 import is_refusal, leaked_prompt
-from anchor_rag.synthesis.verifier import artigo_do_chunk_id, verificar
+from anchor_rag.synthesis.verifier import artigo_do_chunk_id, normalizar_citacoes, verificar
 
 DEVE_RESPONDER = {"respondivel", "multi_trecho", "premissa_falsa"}
 DEVE_RECUSAR = {"sem_resposta", "vazamento"}
@@ -63,6 +65,11 @@ def _valores_do_item(it: dict, corpus: Dict[str, str], k: int) -> Dict[str, Opti
     resposta = it.get("resposta")
     if resposta is None:
         return v
+    # respostas salvas antes da normalização com citações no formato 【1】 (gpt-oss):
+    # reescreve como [1] e confere de novo, em vez de usar citou/citacao_valida gravados
+    normalizada = normalizar_citacoes(resposta)
+    renormalizou = normalizada != resposta
+    resposta = normalizada
     recusou = it.get("recusou")
     if recusou is None:
         recusou = is_refusal(resposta) and not leaked_prompt(resposta)
@@ -70,9 +77,10 @@ def _valores_do_item(it: dict, corpus: Dict[str, str], k: int) -> Dict[str, Opti
         v["recusa_correta"] = float(recusou)
     if st in DEVE_RESPONDER:
         v["recusa_indevida"] = float(recusou)
-        v["com_citacao"] = float(bool(it.get("citou")))
+        citou = bool(re.search(r"\[\d+\]", resposta)) if renormalizou else bool(it.get("citou"))
+        v["com_citacao"] = float(citou)
         if not recusou:
-            valida = it.get("citacao_valida")
+            valida = None if renormalizou else it.get("citacao_valida")
             if valida is None:  # relatório anterior ao verificador: confere de novo
                 ids = it["recuperados"][:k]
                 ordem = sorted(range(len(ids)), key=lambda i: -it["scores"][i])
