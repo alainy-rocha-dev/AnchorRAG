@@ -98,6 +98,22 @@ def _por_extenso(n: int) -> list[str]:
 
 # ---------------------------------------------------------------- extração
 # [1], e também [1, 2], [1 e 2], [1-3] (formatos que os modelos usam)
+# Modelos da família gpt-oss citam no formato de navegação da OpenAI: 【1】 ou 【1†§ 2º】
+# (colchetes lenticulares, às vezes com um detalhe depois do número: †§ 2º, §1, §4-I a IV). ［1］ é o colchete de largura total.
+_CITACAO_ALTERNATIVA = re.compile(r"【\s*(\d+(?:\s*,\s*\d+)*)(?!\d)[^】]*】|［\s*(\d+)\s*］")
+
+
+def normalizar_citacoes(texto: str | None) -> str | None:
+    """Reescreve citações em formatos alternativos (【1】, 【1†§ 2º】, 【1§1】, ［1］) como [1].
+
+    Só muda a forma da marca: o número do trecho é o mesmo. Respostas que já usam [n]
+    (ex.: qwen2.5) passam intactas.
+    """
+    if not texto:
+        return texto
+    return _CITACAO_ALTERNATIVA.sub(lambda m: f"[{m.group(1) or m.group(2)}]", texto)
+
+
 _CITACAO = re.compile(r"\[(\d+(?:\s*(?:,|e|-|–)\s*\d+)*)\]")
 # "art. 6º", "artigo 15", "arts. 3", "Art 2o"
 _ARTIGO = re.compile(r"\bart(?:igo)?s?\.?\s*(\d+)\s*(?:[ºo°]|-[a-z])?", re.IGNORECASE)

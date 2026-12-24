@@ -8,7 +8,7 @@ import logging
 
 from anchor_rag.synthesis.llm import LLMProvider, LLMResponse
 from anchor_rag.synthesis.prompt import build_messages, ChunkWithScore, RECUSA_PADRAO, vazou_regras
-from anchor_rag.synthesis.verifier import artigo_do_chunk_id, mensagem_de_reparo, verificar
+from anchor_rag.synthesis.verifier import artigo_do_chunk_id, mensagem_de_reparo, normalizar_citacoes, verificar
 from anchor_rag.domain.models import Chunk, QueryResult
 
 logger = logging.getLogger(__name__)
@@ -119,6 +119,8 @@ class RAGSynthesizer:
         start = time.perf_counter()
         response: LLMResponse = await self.llm.complete(messages)
         llm_latency = (time.perf_counter() - start) * 1000
+        # 【1】 (gpt-oss) vira [1]: o verificador e a contagem de citações só leem [n]
+        response.content = normalizar_citacoes(response.content)
         tokens_in, tokens_out = response.input_tokens, response.output_tokens
 
         # Verificador (variante C): confere citações, artigos e números contra os trechos
@@ -140,6 +142,7 @@ class RAGSynthesizer:
                 t = time.perf_counter()
                 response = await self.llm.complete(messages)
                 llm_latency += (time.perf_counter() - t) * 1000
+                response.content = normalizar_citacoes(response.content)
                 tokens_in = (tokens_in or 0) + (response.input_tokens or 0)
                 tokens_out = (tokens_out or 0) + (response.output_tokens or 0)
                 v = verificar(response.content, trechos, artigos, query)
