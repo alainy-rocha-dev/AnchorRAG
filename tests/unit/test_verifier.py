@@ -288,6 +288,11 @@ def test_normaliza_lista_dentro_do_colchete_lenticular():
     ("anualmente [N1 e N4].", "anualmente [1 e 4]."),
     ("anualmente [N1-N3].", "anualmente [1-3]."),
     ("anualmente [1, N2].", "anualmente [1, 2]."),
+    ("anualmente [N1, § 1º].", "anualmente [1]."),
+    ("anualmente [N1 § 2º].", "anualmente [1]."),
+    ("anualmente [N2: IV].", "anualmente [2]."),
+    ("anualmente [N1, N2, § 1º].", "anualmente [1, 2]."),
+    ("anualmente [N12: IV].", "anualmente [12]."),
 ])
 def test_normaliza_citacao_com_n_copiado_do_prompt(texto, esperado):
     assert normalizar_citacoes(texto) == esperado
@@ -295,7 +300,7 @@ def test_normaliza_citacao_com_n_copiado_do_prompt(texto, esperado):
 
 @pytest.mark.parametrize("texto", [
     "[N]", "[N, N]", "N1", "(N1)", "[Nº 4557]", "[Resolução CMN 4557]", "[Anexo 1]", "[IN 1]",
-    "[Fonte: Trecho 1]", "[N2: IV]", "[N1, § 1º]", "[1]", "[1, 2]", "[1 e 2]", "[1-3]",
+    "[Fonte: Trecho 1]", "[N: 1, 2]", "[N, § 1º]", "[N1, N7 x]", "[1]", "[1, 2]", "[1 e 2]", "[1-3]",
 ])
 def test_nao_mexe_no_que_so_parece_citacao_com_n(texto):
     assert normalizar_citacoes(f"texto {texto} fim") == f"texto {texto} fim"

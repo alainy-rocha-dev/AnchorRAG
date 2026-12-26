@@ -103,13 +103,16 @@ def _por_extenso(n: int) -> list[str]:
 _CITACAO_ALTERNATIVA = re.compile(r"【\s*(\d+(?:\s*,\s*\d+)*)(?!\d)[^】]*】|［\s*(\d+)\s*］")
 # [N1], [N1, N2], [N1-N3]: o prompt pede "[N] onde N é o número do trecho" e o modelo copia o N.
 # Exige número depois do N: [N] sozinho não aponta para trecho nenhum e continua sem valer.
+# Como em 【1†§ 2º】, um detalhe depois do número é descartado: [N1, § 1º], [N2: IV]. O detalhe não
+# pode começar por outro número, para nunca esconder uma referência (ex.: [N1, N7 x] não é aceito).
 _CITACAO_COM_N = re.compile(
-    r"\[(?=[^\]]*[Nn]\s*\d)\s*[Nn]?\s*\d+(?:\s*(?:,|;|e|-|–)\s*[Nn]?\s*\d+)*\s*\]"
+    r"\[(?=[^\]]*[Nn]\s*\d)\s*([Nn]?\s*\d+(?:\s*(?:,|;|e|-|–)\s*[Nn]?\s*\d+)*)"
+    r"(?:\s*(?:[,;:†–-]|(?=§))(?!\s*[Nn]?\s*\d)[^\[\]\n]*)?\s*\]"
 )
 
 
 def _tirar_n(m: re.Match) -> str:
-    miolo = re.sub(r"[Nn]\s*(?=\d)", "", m.group(0)[1:-1]).strip()
+    miolo = re.sub(r"[Nn]\s*(?=\d)", "", m.group(1)).strip()
     return "[" + re.sub(r"\s*;\s*", ", ", miolo) + "]"
 
 
