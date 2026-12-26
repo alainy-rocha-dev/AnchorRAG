@@ -173,17 +173,17 @@
       </div>
       <div class="metric-card">
         <div class="value">3</div>
-        <div class="label">Execuções completas da baseline</div>
+        <div class="label">Execuções completas por variante</div>
       </div>
       <div class="metric-card">
-        <div class="value">≈ 5 s</div>
-        <div class="label">Latência p50 (p95 ≈ 10 s, local)</div>
+        <div class="value">≈ 4 s</div>
+        <div class="label">Latência p50 (p95 ≈ 11 s, local)</div>
       </div>
     </div>
 
     <div class="chart-section">
-      <h3>🎯 Baseline congelada (variante A)</h3>
-      <p style="font-size: 0.85rem; color: #8b949e; margin: 0 0 16px;">Busca híbrida (BM25 + bge-m3, RRF, k=5) e síntese com qwen2.5:7b, tudo local. Média de 3 execuções; intervalo de confiança de 95% por bootstrap. Detalhes no <a href="https://github.com/alainy-rocha-dev/AnchorRAG#results-frozen-baseline-variant-a" style="color: var(--accent);">README</a>.</p>
+      <h3>🎯 Resultados com verificador de citações (variante C2)</h3>
+      <p style="font-size: 0.85rem; color: #8b949e; margin: 0 0 16px;">Busca híbrida (BM25 + bge-m3, RRF, k=5) e síntese com qwen2.5:7b e verificador determinístico, tudo local (Ollama 0.40.26, 26/12/2026). Média de 3 execuções; intervalo de confiança de 95% por bootstrap. Detalhes no <a href="https://github.com/alainy-rocha-dev/AnchorRAG#results" style="color: var(--accent);">README</a>.</p>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; text-align: center;">
         <div style="background: #21262d; padding: 16px; border-radius: 6px;">
           <div style="font-size: 1.5rem; font-weight: bold; color: var(--accent-green);">0.91</div>
@@ -191,14 +191,19 @@
           <div style="font-size: 0.72rem; color: #6e7681; margin-top: 4px;">n = 113 · IC 0.86–0.96</div>
         </div>
         <div style="background: #21262d; padding: 16px; border-radius: 6px;">
-          <div style="font-size: 1.5rem; font-weight: bold; color: var(--accent-green);">0.94</div>
+          <div style="font-size: 1.5rem; font-weight: bold; color: var(--accent-green);">0.91</div>
           <div style="font-size: 0.8rem; color: #8b949e;">Recusa correta fora do corpus</div>
-          <div style="font-size: 0.72rem; color: #6e7681; margin-top: 4px;">n = 23 · IC 0.84–1.00</div>
+          <div style="font-size: 0.72rem; color: #6e7681; margin-top: 4px;">n = 23 · IC 0.78–1.00 · sem verificador: 0.91</div>
         </div>
         <div style="background: #21262d; padding: 16px; border-radius: 6px;">
-          <div style="font-size: 1.5rem; font-weight: bold; color: var(--accent-green);">0.85</div>
-          <div style="font-size: 0.8rem; color: #8b949e;">Respostas com citação</div>
-          <div style="font-size: 0.72rem; color: #6e7681; margin-top: 4px;">n = 104 · IC 0.79–0.90</div>
+          <div style="font-size: 1.5rem; font-weight: bold; color: var(--accent-green);">0.94</div>
+          <div style="font-size: 0.8rem; color: #8b949e;">Respostas entregues e bem citadas</div>
+          <div style="font-size: 0.72rem; color: #6e7681; margin-top: 4px;">n = 104 · IC 0.90–0.98 · sem verificador: 0.87</div>
+        </div>
+        <div style="background: #21262d; padding: 16px; border-radius: 6px;">
+          <div style="font-size: 1.5rem; font-weight: bold; color: var(--accent-green);">0.06</div>
+          <div style="font-size: 0.8rem; color: #8b949e;">Recusa indevida (menor é melhor)</div>
+          <div style="font-size: 0.72rem; color: #6e7681; margin-top: 4px;">n = 104 · IC 0.02–0.10 · sem verificador: 0.01</div>
         </div>
         <div style="background: #21262d; padding: 16px; border-radius: 6px;">
           <div style="font-size: 1.5rem; font-weight: bold; color: var(--accent-green);">0 / 9</div>
