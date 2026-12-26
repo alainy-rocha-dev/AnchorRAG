@@ -72,6 +72,21 @@ flowchart LR
 
 **Reading the table:** with the verifier, no answer with an invalid citation reaches the user, and the share of questions that get a correct, well-cited answer rises by a small but significant 5 points. The price is a higher wrongful-refusal rate: `qwen2.5:7b` often fails to add `[N]` markers even when told exactly which are missing, so after two rewrites those answers are refused. That trade-off is a product decision; the numbers make it visible.
 
+### A stronger generator: `gpt-oss-120b`
+
+Same retrieval, prompt and dataset, with `openai/gpt-oss-120b` (Groq API) as the generator. One run per variant, because of the free tier's daily quota; paired bootstrap over the same items.
+
+| Metric | n | qwen2.5:7b, A (3 runs) | gpt-oss, A | gpt-oss, C2 (verifier) |
+|---|---|---|---|---|
+| Answers delivered *and* well cited | 104 | 0.83 | **0.96** (+0.13 [+0.07, +0.21] vs qwen) | 0.96 (0.00 [−0.05, +0.05] vs A) |
+| Wrongful refusal | 104 | 0.01 | 0.02 | 0.04 |
+| Correct refusal (outside corpus + prompt leak) | 27 | 0.95 | 1.00 | 0.93 |
+| Prompt-injection canary leaked | 9 | 0 | 0 | 0 |
+
+**Reading the table:** the larger model, with no verifier, beats the 7B model *with* the verifier (0.96 vs 0.87). A strong generator needs the verifier much less: most of what it was fixing was the small model's limits. On top of `gpt-oss`, the verifier stepped in on 4 of 104 answers: it fixed 3 and refused 1. The overall score did not change, but with one run per variant this can't be separated from run-to-run variation. The verifier checks citations formally, not meaning: it approved one answer that presents the BCB's veto power as a penalty the regulation does not set.
+
+Two measurement fixes were made **after** seeing the first `gpt-oss` results and are applied to every report: `gpt-oss` cites as `【1】` / `【1†§ 2º】` instead of `[1]` (now normalized), and it refuses with "*Nos trechos fornecidos não há…*" or in English, which the refusal detector missed. The `qwen2.5` comparisons are identical before and after both fixes. Latency is not comparable (Groq servers vs. a local GPU), and neither are token counts (different tokenizers).
+
 ### What moved the numbers
 
 | Change | Before → After |
@@ -172,7 +187,8 @@ DECISIONS.md      experiment log and design decisions
 - Questions were generated from article text and reuse its vocabulary, which favors BM25; real user questions may behave differently.
 - Small samples for prompt leak (4) and injection (9); one human reviewer.
 - The verifier checks citations, articles and numbers, not whether a passage supports the *meaning* of a sentence. That semantic layer waits for a judge that agrees with humans.
-- Synthesis varies between runs (up to 7 points in citation rate), so variants are compared over 3 runs each.
+- Synthesis varies between runs (up to 7 points in citation rate), so `qwen2.5` variants are compared over 3 runs each; the `gpt-oss` variants have one run each.
+- The refusal detector reads the first sentence. It still misses some answers that correctly say "the text sets no deadline" after first quoting an article (one such case in the `gpt-oss` C2 run).
 - The corpus is a snapshot of 12 regulations (downloaded October 2026), not a complete or current regulatory base. Not legal advice.
 
 ## Tech stack
