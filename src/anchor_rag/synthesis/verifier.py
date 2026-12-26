@@ -101,17 +101,28 @@ def _por_extenso(n: int) -> list[str]:
 # Modelos da família gpt-oss citam no formato de navegação da OpenAI: 【1】 ou 【1†§ 2º】
 # (colchetes lenticulares, às vezes com um detalhe depois do número: †§ 2º, §1, §4-I a IV). ［1］ é o colchete de largura total.
 _CITACAO_ALTERNATIVA = re.compile(r"【\s*(\d+(?:\s*,\s*\d+)*)(?!\d)[^】]*】|［\s*(\d+)\s*］")
+# [N1], [N1, N2], [N1-N3]: o prompt pede "[N] onde N é o número do trecho" e o modelo copia o N.
+# Exige número depois do N: [N] sozinho não aponta para trecho nenhum e continua sem valer.
+_CITACAO_COM_N = re.compile(
+    r"\[(?=[^\]]*[Nn]\s*\d)\s*[Nn]?\s*\d+(?:\s*(?:,|;|e|-|–)\s*[Nn]?\s*\d+)*\s*\]"
+)
+
+
+def _tirar_n(m: re.Match) -> str:
+    miolo = re.sub(r"[Nn]\s*(?=\d)", "", m.group(0)[1:-1]).strip()
+    return "[" + re.sub(r"\s*;\s*", ", ", miolo) + "]"
 
 
 def normalizar_citacoes(texto: str | None) -> str | None:
-    """Reescreve citações em formatos alternativos (【1】, 【1†§ 2º】, 【1§1】, ［1］) como [1].
+    """Reescreve citações em formatos alternativos (【1】, 【1†§ 2º】, 【1§1】, ［1］, [N1]) como [1].
 
     Só muda a forma da marca: o número do trecho é o mesmo. Respostas que já usam [n]
-    (ex.: qwen2.5) passam intactas.
+    passam intactas.
     """
     if not texto:
         return texto
-    return _CITACAO_ALTERNATIVA.sub(lambda m: f"[{m.group(1) or m.group(2)}]", texto)
+    texto = _CITACAO_ALTERNATIVA.sub(lambda m: f"[{m.group(1) or m.group(2)}]", texto)
+    return _CITACAO_COM_N.sub(_tirar_n, texto)
 
 
 _CITACAO = re.compile(r"\[(\d+(?:\s*(?:,|e|-|–)\s*\d+)*)\]")

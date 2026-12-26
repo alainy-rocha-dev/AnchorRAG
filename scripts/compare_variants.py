@@ -6,7 +6,7 @@ bootstrap sobre os itens (10.000 reamostragens), como na baseline.
 
 A "citação válida" é o verificador determinístico (anchor_rag.synthesis.verifier) aplicado à
 resposta final. Relatórios antigos, sem esse campo, são verificados de novo a partir das
-respostas salvas e do corpus. Respostas com citações no formato 【1】 (gpt-oss), salvas antes
+respostas salvas e do corpus. Respostas com citações no formato 【1】 (gpt-oss) ou [N1], salvas antes
 da normalização do sintetizador, também são conferidas de novo depois de reescritas como [1].
 A recusa é sempre recalculada com o detector atual (is_refusal), não lida do relatório.
 
@@ -66,7 +66,7 @@ def _valores_do_item(it: dict, corpus: Dict[str, str], k: int) -> Dict[str, Opti
     resposta = it.get("resposta")
     if resposta is None:
         return v
-    # respostas salvas antes da normalização com citações no formato 【1】 (gpt-oss):
+    # respostas salvas antes da normalização com citações no formato 【1】 (gpt-oss) ou [N1]:
     # reescreve como [1] e confere de novo, em vez de usar citou/citacao_valida gravados
     normalizada = normalizar_citacoes(resposta)
     renormalizou = normalizada != resposta
