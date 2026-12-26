@@ -57,6 +57,8 @@ flowchart LR
 
 ## Results
 
+> **⚠️ Under revision (2026-12-26).** The `qwen2.5:7b` citation numbers below are affected by a measurement error. The prompt asks for "`[N]`, where N is the passage number", and the model often wrote `[N1]` instead of `[1]`; the checker counted those as missing citations. Re-scoring the saved answers raises the baseline from 0.83 to 0.92 "delivered and well cited", so the reported gain from the verifier (+0.05) does not hold, and the advantage of `gpt-oss-120b` over the baseline shrinks from +0.13 to +0.05 (no longer significant). The `qwen2.5:7b` variants are being re-run with the corrected checker. Retrieval results are not affected.
+
 **Setup:** 12 regulations (663 chunks) · hybrid retrieval (k=5) · `qwen2.5:7b`, temperature 0.1 · mean of 3 full runs over the [140-item dataset](docs/dataset.md) · 95% CI by bootstrap over items.
 
 | Metric | n | Baseline (A) | With verifier (C2) |
