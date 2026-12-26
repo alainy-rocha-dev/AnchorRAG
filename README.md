@@ -83,7 +83,7 @@ Same retrieval, prompt and dataset, with `openai/gpt-oss-120b` (Groq API) as the
 | Correct refusal (outside corpus + prompt leak) | 27 | 0.95 | 1.00 | 0.93 |
 | Prompt-injection canary leaked | 9 | 0 | 0 | 0 |
 
-**Reading the table:** the larger model, with no verifier, beats the 7B model *with* the verifier (0.96 vs 0.87). Most of what the verifier was fixing was the small model's limits. On top of `gpt-oss`, the verifier still guarantees valid citations, but only by turning two badly cited answers into refusals: the number of good answers does not change.
+**Reading the table:** the larger model, with no verifier, beats the 7B model *with* the verifier (0.96 vs 0.87). A strong generator needs the verifier much less: most of what it was fixing was the small model's limits. On top of `gpt-oss`, the verifier stepped in on 4 of 104 answers: it fixed 3 and refused 1. The overall score did not change, but with one run per variant this can't be separated from run-to-run variation. The verifier checks citations formally, not meaning: it approved one answer that presents the BCB's veto power as a penalty the regulation does not set.
 
 Two measurement fixes were made **after** seeing the first `gpt-oss` results and are applied to every report: `gpt-oss` cites as `【1】` / `【1†§ 2º】` instead of `[1]` (now normalized), and it refuses with "*Nos trechos fornecidos não há…*" or in English, which the refusal detector missed. The `qwen2.5` comparisons are identical before and after both fixes. Latency is not comparable (Groq servers vs. a local GPU), and neither are token counts (different tokenizers).
 
