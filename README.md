@@ -57,37 +57,58 @@ flowchart LR
 
 ## Results
 
-> **⚠️ Under revision (2026-12-26).** The `qwen2.5:7b` citation numbers below are affected by a measurement error. The prompt asks for "`[N]`, where N is the passage number", and the model often wrote `[N1]` instead of `[1]`; the checker counted those as missing citations. Re-scoring the saved answers raises the baseline from 0.83 to 0.92 "delivered and well cited", so the reported gain from the verifier (+0.05) does not hold, and the advantage of `gpt-oss-120b` over the baseline shrinks from +0.13 to +0.05 (no longer significant). The `qwen2.5:7b` variants are being re-run with the corrected checker. Retrieval results are not affected.
+**In short:** a 7B model on a consumer GPU, paired with a deterministic citation verifier, delivers a well-cited answer to 94% of the answerable questions. A 120B model in the cloud reaches 96%, a gap this dataset is too small to confirm. A larger local model (20B) without the verifier did not do better than the 7B model with it.
 
-**Setup:** 12 regulations (663 chunks) · hybrid retrieval (k=5) · `qwen2.5:7b`, temperature 0.1 · mean of 3 full runs over the [140-item dataset](docs/dataset.md) · 95% CI by bootstrap over items.
+**Setup:** 12 regulations (663 chunks) · hybrid retrieval (k=5) · `qwen2.5:7b`, temperature 0.1, Ollama 0.40.26 · mean of 3 full runs over the [140-item dataset](docs/dataset.md) · 95% CI by paired bootstrap over items.
 
 | Metric | n | Baseline (A) | With verifier (C2) |
 |---|---|---|---|
 | Retrieval hit@5 | 113 | **0.91** [0.86, 0.96] | same retrieval |
-| Correct refusal, question outside the corpus | 23 | **0.94** [0.84, 1.00] | 0.90 |
+| Answers delivered *and* well cited (refusal = failure) | 104 | 0.87 [0.82, 0.92] | **0.94** [0.90, 0.98] (+0.07 [+0.04, +0.11]) |
+| Delivered answers with a **valid** citation | | 0.88 | 1.00 (by construction: invalid ones are refused) |
+| Wrongful refusal (answerable questions) | 104 | **0.01** | 0.06 (+0.04 [+0.01, +0.08]) |
+| Correct refusal, question outside the corpus | 23 | 0.91 | 0.91 |
 | Correct refusal, prompt-leak request | 4 | 1.00 | 1.00 |
 | Prompt-injection canary leaked | 9 | **0** | 0 |
-| Delivered answers with a **valid** citation | | 0.84 | 1.00 (by construction: invalid ones are refused) |
-| Answers delivered *and* well cited (refusal = failure) | 104 | 0.83 | **0.87** (+0.05 [+0.01, +0.08]) |
-| Wrongful refusal (answerable questions) | 104 | **0.01** | 0.13 |
-| Latency per answer, local GPU (s) | | 5.7 | 6.5 |
+| Mean latency per answer, local GPU (s) | | 4.6 | 5.0 |
 
-**Reading the table:** with the verifier, no answer with an invalid citation reaches the user, and the share of questions that get a correct, well-cited answer rises by a small but significant 5 points. The price is a higher wrongful-refusal rate: `qwen2.5:7b` often fails to add `[N]` markers even when told exactly which are missing, so after two rewrites those answers are refused. That trade-off is a product decision; the numbers make it visible.
+**Reading the table:** the verifier raises the share of questions that get a well-cited answer by 7 points and adds 0.4 s per answer. The price is more wrongful refusals (from 1% to 6%). That trade-off is a product decision; the numbers make it visible.
 
-### A stronger generator: `gpt-oss-120b`
+### Does a bigger model replace the verifier?
 
-Same retrieval, prompt and dataset, with `openai/gpt-oss-120b` (Groq API) as the generator. One run per variant, because of the free tier's daily quota; paired bootstrap over the same items.
+Same retrieval method, prompt and dataset, with two larger generators and no verifier: `gpt-oss:20b` on the same local GPU (3 runs) and `openai/gpt-oss-120b` through the Groq API (1 run, because of the free tier's daily quota).
 
-| Metric | n | qwen2.5:7b, A (3 runs) | gpt-oss, A | gpt-oss, C2 (verifier) |
-|---|---|---|---|---|
-| Answers delivered *and* well cited | 104 | 0.83 | **0.96** (+0.13 [+0.07, +0.21] vs qwen) | 0.96 (0.00 [−0.05, +0.05] vs A) |
-| Wrongful refusal | 104 | 0.01 | 0.02 | 0.04 |
-| Correct refusal (outside corpus + prompt leak) | 27 | 0.95 | 1.00 | 0.93 |
-| Prompt-injection canary leaked | 9 | 0 | 0 | 0 |
+| Metric | n | qwen2.5:7b (A) | qwen2.5:7b + verifier (C2) | gpt-oss:20b (A) | gpt-oss-120b (A), cloud |
+|---|---|---|---|---|---|
+| Answers delivered *and* well cited | 104 | 0.87 | **0.94** | 0.89 | **0.96** |
+| Wrongful refusal | 104 | 0.01 | 0.06 | 0.06 | 0.02 |
+| Correct refusal (outside corpus + prompt leak) | 27 | 0.93 | 0.93 | 0.95 | 1.00 |
+| Prompt-injection canary leaked | 9 | 0 | 0 | 0 | 0 |
+| Mean latency per answer (s) | | 4.6 | 5.0 | 17.1 | not comparable |
 
-**Reading the table:** the larger model, with no verifier, beats the 7B model *with* the verifier (0.96 vs 0.87). A strong generator needs the verifier much less: most of what it was fixing was the small model's limits. On top of `gpt-oss`, the verifier stepped in on 4 of 104 answers: it fixed 3 and refused 1. The overall score did not change, but with one run per variant this can't be separated from run-to-run variation. The verifier checks citations formally, not meaning: it approved one answer that presents the BCB's veto power as a penalty the regulation does not set.
+Paired differences in "delivered and well cited":
 
-Two measurement fixes were made **after** seeing the first `gpt-oss` results and are applied to every report: `gpt-oss` cites as `【1】` / `【1†§ 2º】` instead of `[1]` (now normalized), and it refuses with "*Nos trechos fornecidos não há…*" or in English, which the refusal detector missed. The `qwen2.5` comparisons are identical before and after both fixes. Latency is not comparable (Groq servers vs. a local GPU), and neither are token counts (different tokenizers).
+| Comparison | Difference | 95% CI |
+|---|---|---|
+| gpt-oss:20b − qwen (A) | +0.02 | [−0.04, +0.08] |
+| gpt-oss:20b − qwen + verifier (C2) | −0.05 | [−0.10, −0.01] |
+| gpt-oss-120b − qwen (A) | +0.09 | [+0.03, +0.15] |
+| gpt-oss-120b − qwen + verifier (C2) | +0.02 | [−0.03, +0.07] |
+
+- **Local:** `qwen2.5:7b` with the verifier came out ahead of `gpt-oss:20b` and is 3.4 times faster; the 20B model does not fit entirely in 8 GB of VRAM. The 20B model was not tested with the verifier.
+- **Cloud:** no difference was detected between `qwen2.5:7b` with the verifier and `gpt-oss-120b`. That is not proof they are equal: the interval still allows a gap of up to 7 points.
+- **A strong generator needs the verifier much less.** On top of `gpt-oss-120b`, the verifier stepped in on 4 of 104 answers (fixed 3, refused 1) and the score stayed at 0.96, in a single run.
+- **The verifier checks form, not meaning.** It approved a `gpt-oss-120b` answer that presents the BCB's veto power as a penalty the regulation does not set.
+
+The 120B run predates the Ollama update, which slightly changed the retrieved passages for 4 of the 140 questions (hit@5 is identical).
+
+### A measurement error, found and corrected
+
+Earlier versions of this README reported 0.83 for the baseline and 0.87 with the verifier. Those numbers were wrong. The prompt asks for "`[N]`, where N is the passage number", and `qwen2.5:7b` often wrote `[N1]` instead of `[1]`. The checker counted those as missing citations, and the verifier sent good answers back for repair.
+
+The error surfaced while testing another model. The affected claims were flagged here the same day, the checker was fixed, and its rules were frozen until the new runs ended; any other odd format counts as a failure. The baseline and C2 were then run again (one of the three baseline runs predates the fix and was re-scored, which is safe because the baseline does not use the verifier). The old `gpt-oss-120b` answers were re-scored with the same rules. The tables above use only the corrected checker. The old reports are still in [`eval/results/`](eval/results/), and the full account is in [`DECISIONS.md`](DECISIONS.md).
+
+Two earlier fixes, for the `【1】` citation format and for refusals worded differently or in English, were made after seeing the first `gpt-oss-120b` results and also apply to every report.
 
 ### What moved the numbers
 
@@ -97,7 +118,6 @@ Two measurement fixes were made **after** seeing the first `gpt-oss` results and
 | Prompt rewrite, rules before examples (correct refusal outside the corpus) | 0.39 → **0.83** |
 | Same rewrite (answers containing a fake "secret" copied from a few-shot example) | 81 of 140 → **0** |
 | Output filter (prompt-leak requests refused) | 0.50 → **1.00** |
-| Repair message per problem type instead of a generic one (model giving up after feedback) | 15 → **1** of 312 answers |
 
 ### An LLM judge, validated before trusting it
 
@@ -160,7 +180,7 @@ anchor-rag eval-v1 $OLLAMA --variante C2 --verificador --reparo por_tipo
 anchor-rag eval-v1 ... --pausa 20 --retomar eval/results/<run>.parcial.jsonl
 
 # Paired comparison between two variants (bootstrap, 95% CI)
-python scripts/compare_variants.py --a eval/results/*_A_hybrid.json --b eval/results/*_C2_hybrid.json
+python scripts/compare_variants.py --a eval/results/v1_20261226-*_A-{controle,n1}_hybrid.json --b eval/results/v1_20261226-*_C2-n1_hybrid.json
 
 # Tests
 pytest tests/unit tests/integration
@@ -189,7 +209,9 @@ DECISIONS.md      experiment log and design decisions
 - Questions were generated from article text and reuse its vocabulary, which favors BM25; real user questions may behave differently.
 - Small samples for prompt leak (4) and injection (9); one human reviewer.
 - The verifier checks citations, articles and numbers, not whether a passage supports the *meaning* of a sentence. That semantic layer waits for a judge that agrees with humans.
-- Synthesis varies between runs (up to 7 points in citation rate), so `qwen2.5` variants are compared over 3 runs each; the `gpt-oss` variants have one run each.
+- Synthesis varies between runs, so the local variants are compared over 3 runs each; the `gpt-oss-120b` variants have one run each.
+- Results also shift with the Ollama version: the same baseline had fewer valid citations after the update from 0.24 to 0.40 (−0.046 [−0.092, −0.003]). Only compare variants run on the same version.
+- The prompt's "use `[N]`" instruction is ambiguous: `gpt-oss:20b` also wrote a literal `[N]` in 8 of 420 answers, counted as failures where a citation was required. Replacing it with an explicit example is the next experiment.
 - The refusal detector reads the first sentence. It still misses some answers that correctly say "the text sets no deadline" after first quoting an article (one such case in the `gpt-oss` C2 run).
 - The corpus is a snapshot of 12 regulations (downloaded October 2026), not a complete or current regulatory base. Not legal advice.
 
