@@ -4,6 +4,8 @@ import asyncio
 from unittest.mock import MagicMock
 from uuid import uuid4
 
+import pytest
+
 from anchor_rag.domain.models import Chunk
 from anchor_rag.synthesis.llm import LLMProvider, LLMResponse
 from anchor_rag.synthesis.prompt import RECUSA_PADRAO
@@ -276,3 +278,41 @@ def test_normaliza_citacao_com_paragrafo_sem_adaga():
 
 def test_normaliza_lista_dentro_do_colchete_lenticular():
     assert normalizar_citacoes("texto【1, 2】 e【12】") == "texto[1, 2] e[12]"
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("anualmente [N1].", "anualmente [1]."),
+    ("anualmente [N1][N12].", "anualmente [1][12]."),
+    ("anualmente [N1, N2].", "anualmente [1, 2]."),
+    ("anualmente [N1; N2].", "anualmente [1, 2]."),
+    ("anualmente [N1 e N4].", "anualmente [1 e 4]."),
+    ("anualmente [N1-N3].", "anualmente [1-3]."),
+    ("anualmente [1, N2].", "anualmente [1, 2]."),
+    ("anualmente [N1, § 1º].", "anualmente [1]."),
+    ("anualmente [N1 § 2º].", "anualmente [1]."),
+    ("anualmente [N2: IV].", "anualmente [2]."),
+    ("anualmente [N1, N2, § 1º].", "anualmente [1, 2]."),
+    ("anualmente [N12: IV].", "anualmente [12]."),
+    ("anualmente [1, § 1º].", "anualmente [1]."),
+    ("anualmente [1 § único].", "anualmente [1]."),
+    ("anualmente [1, § 1º, V e VI].", "anualmente [1]."),
+    ("anualmente [1, 2, § 1º].", "anualmente [1, 2]."),
+])
+def test_normaliza_citacao_com_n_copiado_do_prompt(texto, esperado):
+    assert normalizar_citacoes(texto) == esperado
+
+
+@pytest.mark.parametrize("texto", [
+    "[N]", "[N, N]", "N1", "(N1)", "[Nº 4557]", "[Resolução CMN 4557]", "[Anexo 1]", "[IN 1]",
+    "[Fonte: Trecho 1]", "[N: 1, 2]", "[N, § 1º]", "[N1, N7 x]", "[1, 7 x]", "[9º, § 1º]", "[9º, I a IV]", "[1 dia]", "[1]", "[1, 2]", "[1 e 2]", "[1-3]",
+])
+def test_nao_mexe_no_que_so_parece_citacao_com_n(texto):
+    assert normalizar_citacoes(f"texto {texto} fim") == f"texto {texto} fim"
+
+
+def test_citacao_com_n_passa_no_verificador_e_n_fora_da_faixa_nao():
+    trechos = ["A política de segurança cibernética deve ser revisada, no mínimo, anualmente."]
+    v = verificar(normalizar_citacoes("A política deve ser revisada anualmente [N1]."), trechos)
+    assert v.ok and v.citados == [1]
+    assert not verificar(normalizar_citacoes("A política deve ser revisada anualmente [N7]."), trechos).ok
+    assert not verificar(normalizar_citacoes("A política deve ser revisada anualmente [N]."), trechos).ok
