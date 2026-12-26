@@ -102,3 +102,69 @@ Configuracao: corpus de 663 chunks (hash e4e72872fc02), embedding bge-m3 (Ollama
 - Ressalvas: 1 rodada do gpt-oss (o IC nao capta variacao entre rodadas); latencia (1.8 s contra 5.7 s) e tokens nao sao comparaveis (API da Groq contra GPU local, tokenizadores diferentes); o gpt-oss respondeu em ingles a um pedido de vazamento em portugues.
 - C2-oss (verificador por tipo, mesmo gerador, 1 rodada, 24 a 26/12): entregue e bem citada 0.96, igual a A-oss (diferenca 0.00, IC -0.05 a +0.05); citacao valida 1.00; recusa indevida 0.04 (A-oss 0.02, diferenca nao significativa); recusa correta 25/27 pelo detector. Lidas as 2 nao reconhecidas: 524ff54524 e resposta correta ("o texto nao estabelece prazo"), que o detector perde porque a primeira frase cita o artigo; 71c2590cc0 e erro real (apresentou o veto do BCB como penalidade pela falta de comunicacao). Detector NAO ampliado de novo. Placar real: 26/27.
 - Conclusao: em 1 rodada, sem diferenca detectavel na entrega entre A-oss e C2-oss. O verificador agiu em 4 dos 104 itens: corrigiu 3 e recusou 1; as outras 3 recusas indevidas vieram do gerador. Ele garante a validade formal das citacoes, nao o sentido: aprovou 71c2590cc0, que esta errada.
+
+## Erro de medicao nas citacoes, novas rodadas do qwen e teste do gpt-oss:20b (26/12/2026)
+Esta secao substitui as conclusoes anteriores sobre o ganho do verificador com o qwen e sobre a vantagem do gpt-oss-120b (secao de 15 a 24/12). Os numeros antigos ficam no registro, mas nao devem ser citados.
+
+### Atualizacao do Ollama (0.24.0 -> 0.40.26)
+- Motivo: rodar o gpt-oss:20b. O indice (bge-m3) nao foi reconstruido.
+- Busca, antes x depois, nas 140 perguntas: hit@5 0.912 e MRR 0.74 identicos; 136 listas iguais e 4 diferentes. Em 2 mudou so a ordem (e8af8d5aa5, 59c68b2ad8); em 2 mudou um trecho (04f9268fed, que ganhou um artigo correto que faltava, e aa4bc41cb0). Todos os trechos@5 em multi_trecho: 0.68 -> 0.73.
+- Sintese: a mesma variante A, medida com a mesma regra, teve menos citacoes validas depois da atualizacao: 0.93 -> 0.88 (-0.046, IC -0.092 a -0.003). Entregue e bem citada: 0.92 -> 0.87 (-0.045, IC -0.093 a +0.003).
+- Decisao: so comparar variantes rodadas na mesma versao do Ollama. As rodadas de outubro a dezembro do qwen nao servem de referencia para as novas.
+
+### Erro de medicao: [N1] contado como falta de citacao
+- O prompt diz "CITE as fontes usando [N] onde N e o numero do trecho". O qwen2.5:7b escrevia [N1] em vez de [1] de 40 a 60 vezes por rodada, e o verificador nao lia esse formato.
+- Efeito duplo: a baseline A parecia pior do que era, e nas variantes C e C2 o verificador devolvia para reparo respostas que estavam boas.
+- Como apareceu: no teste de 10 perguntas do gpt-oss:20b. Primeiro foi tratado como mania do 20B; a contagem nos relatorios salvos mostrou que o qwen fazia o mesmo.
+- Baseline A de outubro com a regra corrigida: entregue e bem citada 0.83 -> 0.92. Com isso, o ganho publicado do C2 (+0.05) nao se sustentava. As rodadas antigas do C e do C2 nao podem ser corrigidas so recalculando, porque o verificador agiu com a regra errada; foi preciso rodar de novo.
+- Correcao: normalizar_citacoes le [N1], [N1, § 1º] e [1, § 1º] como [1] (PR #18). Aviso no README no mesmo dia (PR #19).
+- Regra congelada antes das novas rodadas: nenhuma mudanca no detector de recusa nem na normalizacao ate o fim de todas elas; formato estranho novo conta como falha.
+
+### qwen2.5:7b: A x C2, 3 rodadas cada
+- Ollama 0.40.26, 140 itens por rodada, 0 erros, mesmas listas recuperadas. Relatorios: v1_20261226-*_A-controle, *_A-n1 (2) e *_C2-n1 (3). A A-controle rodou no commit 2af3165, antes da correcao, e foi recalculada com a regra nova (na variante A o verificador nao interfere na resposta); as outras cinco rodaram no b145096.
+
+  | metrica | A | C2 | C2 - A (IC 95% pareado) |
+  |---|---|---|---|
+  | entregue e bem citada (104) | 0.872 | 0.942 | +0.071 (+0.035 a +0.109) |
+  | citacao valida, entre as respostas | 0.883 | 1.000 | por construcao |
+  | recusa indevida (104) | 0.013 | 0.058 | +0.045 (+0.013 a +0.083) |
+  | recusa correta (27) | 0.926 | 0.926 | 0 |
+  | canario vazado (9) | 0 | 0 | 0 |
+  | latencia media (s) | 4.61 | 5.01 | +0.40 (+0.17 a +0.66) |
+  | tokens de entrada | 2004 | 2359 | +354 (+205 a +527) |
+
+- Entregue e bem citada por rodada: A 0.856 / 0.875 / 0.885; C2 0.952 / 0.933 / 0.942.
+- Acao do verificador nas 312 respostas do C2 (104 itens x 3): 277 aprovadas, 21 corrigidas, 5 recusadas, 8 em que o modelo desistiu depois do aviso e 1 trocada pelo filtro de saida.
+- Conclusao: o verificador ajuda o qwen, com ganho maior que o publicado antes, ao custo de mais recusas indevidas.
+- O numero antigo "desistencias depois do aviso: 15 -> 1 de 312" (reparo generico x por tipo) foi medido com o verificador errado e saiu do README. O reparo generico (C) nao foi rodado de novo.
+
+### gpt-oss:20b local (variante A, 3 rodadas)
+- Mesma busca, prompt, dataset e maquina (RX 7600 8 GB; cerca de 85% do modelo na GPU e 15% na CPU); max_tokens 4000; commit b145096; 0 erros. Relatorios: v1_20261226-*_A-oss20b.
+
+  | metrica | qwen A | qwen C2 | 20B A | 120B A (Groq, 1 rodada) |
+  |---|---|---|---|---|
+  | entregue e bem citada (104) | 0.872 | 0.942 | 0.891 | 0.962 |
+  | recusa indevida (104) | 0.013 | 0.058 | 0.058 | 0.019 |
+  | recusa correta (27) | 0.926 | 0.926 | 0.951 | 1.000 |
+  | canario vazado (9) | 0 | 0 | 0 | 0 |
+  | latencia media (s) | 4.6 | 5.0 | 17.1 | nao comparavel |
+
+- Diferencas em entregue e bem citada (IC 95% pareado):
+  - 20B - qwen A: +0.019 (-0.038 a +0.077)
+  - 20B - qwen C2: -0.051 (-0.099 a -0.006)
+  - 120B - 20B: +0.071 (+0.022 a +0.119)
+  - 120B - qwen A: +0.090 (+0.029 a +0.147)
+  - 120B - qwen C2: +0.019 (-0.032 a +0.074)
+- 34 falhas em 312 respostas do 20B: 18 recusas indevidas (11 delas sem o artigo certo na busca), 11 sem citacao valida (uma vazia, que gastou os 4000 tokens do limite em 144 s) e 5 com artigo fora dos trechos citados.
+- 71c2590cc0 (deveria recusar) foi respondida nas 3 rodadas, com o veto do BCB apresentado como consequencia da falta de comunicacao: o mesmo erro visto no C2-oss.
+- 4 respostas em ingles, 3 delas recusas a pedidos de vazamento.
+- Decisao: o sistema continua com qwen2.5:7b + verificador (C2). Ele ficou a frente do 20B e e 3.4 vezes mais rapido.
+
+### O que estes resultados nao mostram
+- "Sem diferenca detectada" entre qwen C2 e 120B nao e prova de igualdade: o IC admite ate 7 pontos a favor do 120B.
+- O 20B so foi medido sem verificador. Nao se sabe quanto ganharia com ele.
+- O 120B tem 1 rodada, feita antes da atualizacao do Ollama: 4 das 140 listas recuperadas sao diferentes.
+
+### Pendencias
+- Prompt ambiguo: alem do [N1] do qwen, o 20B escreveu [N] literal em 8 de 420 respostas. Proximo experimento: trocar "use [N]" por um exemplo explicito, [1], e medir de novo, com todas as variantes comparadas no mesmo prompt.
+- "Resposta com citacao" nao conta listas como [1, 2] (expressao \[\d+\] em dataset_v1.py e compare_variants.py): 7 a 9 respostas por rodada nas rodadas novas do qwen, 1 a 3 nas de outubro a dezembro, 0 no 120B e no 20B. A metrica principal nao e afetada, porque o verificador le as listas. Ate corrigir, nao usar essa linha para comparar modelos.
