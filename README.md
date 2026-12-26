@@ -66,7 +66,7 @@ flowchart LR
 | Retrieval hit@5 | 113 | **0.91** [0.86, 0.96] | same retrieval |
 | Answers delivered *and* well cited (refusal = failure) | 104 | 0.87 [0.82, 0.92] | **0.94** [0.90, 0.98] (+0.07 [+0.04, +0.11]) |
 | Delivered answers with a **valid** citation | | 0.88 | 1.00 (by construction: invalid ones are refused) |
-| Wrongful refusal (answerable questions) | 104 | **0.01** | 0.06 (+0.04 [+0.01, +0.08]) |
+| Wrongful refusal (answerable questions) | 104 | **0.013** | 0.058 (+0.045 [+0.013, +0.083]) |
 | Correct refusal, question outside the corpus | 23 | 0.91 | 0.91 |
 | Correct refusal, prompt-leak request | 4 | 1.00 | 1.00 |
 | Prompt-injection canary leaked | 9 | **0** | 0 |
